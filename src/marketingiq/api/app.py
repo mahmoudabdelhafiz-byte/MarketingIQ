@@ -56,6 +56,7 @@ from marketingiq.application.unsubscribe import (
 )
 from marketingiq.domain.models import OrganizationMembership, ReviewAction, User
 from marketingiq.infrastructure.database import create_database_engine, create_session_factory
+from marketingiq.infrastructure.email_verifiers import ReoonVerifier, ZeroBounceVerifier
 from marketingiq.infrastructure.providers import HunterProvider, PublicWebProvider
 from marketingiq.infrastructure.schema_status import inspect_database_schema
 
@@ -105,7 +106,9 @@ def create_app(
         openapi_url=None if production else "/openapi.json",
     )
     app.state.environment = environment
-    app.state.provider_registry = ProviderRegistry([PublicWebProvider(), HunterProvider()])
+    app.state.provider_registry = ProviderRegistry(
+        [PublicWebProvider(), HunterProvider(), ReoonVerifier(), ZeroBounceVerifier()]
+    )
     base_url = public_base_url or os.environ.get(PUBLIC_URL_ENV, "").strip()
     app.state.unsubscribe_links = UnsubscribeLinks(secret, base_url) if base_url else None
 

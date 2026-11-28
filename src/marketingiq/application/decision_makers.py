@@ -4,14 +4,19 @@ Order of work (cheapest first):
 1. The company's own leadership/team pages (free, public).
 2. Rule-based role resolution; one batched AI call only for ambiguous titles (if configured).
 3. One filtered Hunter Domain Search — only when provider credits are explicitly allowed.
-4. Email Finder / Verifier — only for the top-ranked people per persona, within a hard cap.
+4. Emails for the top-ranked people per persona, within a hard cap: first a free prediction from
+   the company's own email pattern (learned from addresses already found there), then Hunter's
+   Email Finder; every address is checked by the cheapest configured mailbox verifier (Reoon,
+   ZeroBounce for Google/Microsoft mail), with Hunter's verifier as the fallback.
 
-Nothing is invented: every person, title, profile link and email comes from a stored source,
-and emails are never constructed from patterns.
+Nothing is invented: every person, title and profile link comes from a stored source. A predicted
+address is labelled PATTERN_PREDICTED and is only sendable once a verifier confirms that exact
+mailbox (see email_policy).
 """
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -38,6 +43,8 @@ from marketingiq.application.decision_maker_scoring import (
     parse_provider_date,
     suitability,
 )
+from marketingiq.application.email_patterns import PatternGuess, Sample, infer_pattern
+from marketingiq.application.email_policy import is_sendable
 from marketingiq.application.errors import ConflictError, NotFoundError
 from marketingiq.application.role_resolver import (
     PersonaSpec,
@@ -73,12 +80,14 @@ from marketingiq.domain.models import (
     Product,
     RedistributionStatus,
 )
-from marketingiq.domain.providers import ProviderError
+from marketingiq.domain.providers import ProviderCapability, ProviderError
 
 WORKFLOW_VERSION = "decision-maker-discovery-v1"
 RUN_ACTION = "decision_makers.discovered"
 MAX_PERSONAS = 12
 MAX_EMAIL_OPERATIONS = 12
+DEFAULT_VERIFIER_ORDER = "REOON,ZEROBOUNCE,HUNTER"
+VERIFIER_LABELS = {"HUNTER": "Hunter", "REOON": "Reoon", "ZEROBOUNCE": "ZeroBounce"}
 HUNTER_SEARCH_LIMIT = 25
 EMPLOYMENT_ORDER = {
     EmploymentStatus.CURRENT_CONFIRMED: 0,
@@ -141,6 +150,8 @@ class RunReport:
     hunter_people_found: int = 0
     email_finds: int = 0
     email_verifications: int = 0
+    predicted_emails: int = 0
+    checks_by_verifier: dict[str, int] = field(default_factory=dict)
     credits_used: int = 0
     notes: list[str] = field(default_factory=list)
 
@@ -159,7 +170,11 @@ class RunReport:
                 "email_finds": self.email_finds,
                 "credits_used": self.credits_used,
             },
-            "verification": {"email_verifications": self.email_verifications},
+            "verification": {
+                "email_verifications": self.email_verifications,
+                "by_verifier": dict(self.checks_by_verifier),
+                "predicted_emails": self.predicted_emails,
+            },
             "notes": self.notes,
         }
 
@@ -252,9 +267,12 @@ class DecisionMakerService:
         *,
         ai_client=_DEFAULT,
         page_scanner=_DEFAULT,
+        mail_host=None,
         now: datetime | None = None,
     ) -> None:
         self.session, self.tenant, self.registry = session, tenant, registry
+        # Callable(domain) -> "GOOGLE" | "MICROSOFT" | "OTHER" | None; built on first need.
+        self._mail_host = mail_host
         self.now = now or datetime.now(UTC)
         self.contacts = ContactDiscoveryService(session, tenant, registry, now=self.now)
         if ai_client is _DEFAULT:
@@ -575,7 +593,9 @@ class DecisionMakerService:
         self._resolve_roles(scope, specs, observed_ids, force_refresh, report)
         self._evaluate(scope, specs)
 
-        if allow_provider_credits and hunter is not None and hunter.configured:
+        if allow_provider_credits and (
+            (hunter is not None and hunter.configured) or self._verifiers(domain)
+        ):
             self._email_phase(rel, domain, scope, hunter, force_refresh, report)
             self._evaluate(scope, specs)
 
@@ -1208,23 +1228,92 @@ class DecisionMakerService:
 
     def _email_phase(self, rel, domain, scope, hunter, force, report) -> None:
         budget = MAX_EMAIL_OPERATIONS
+        hunter_ok = hunter is not None and hunter.configured
         ranked = sorted(
             [c for c in scope if c.persona_rank is not None],
             key=lambda c: (c.persona_rank, c.persona_name or ""),
         )
+        pattern = self._email_pattern(rel, domain) if ranked else None
         for contact in ranked:
             if budget <= 0:
                 report.notes.append("EMAIL_OPERATION_CAP_REACHED")
                 break
-            if not contact.channels:
-                if self._find_email(rel, domain, contact, hunter, force, report):
-                    budget -= 1
+            if _needs_email(contact):
+                # Free first: the company's own address pattern; a guess still has to be verified.
+                if self._predict_email(contact, pattern, report) is None and hunter_ok:
+                    if self._find_email(rel, domain, contact, hunter, force, report):
+                        budget -= 1
             if budget <= 0:
                 continue
             channel = self._channel_to_verify(contact, force)
             if channel is not None:
                 self._verify(contact, channel, hunter, report)
                 budget -= 1
+                if (
+                    channel.origin == EmailOrigin.PATTERN_PREDICTED
+                    and channel.verification_status == EmailVerificationStatus.INVALID
+                    and hunter_ok
+                    and budget > 0
+                    and _needs_email(contact)
+                    and self._find_email(rel, domain, contact, hunter, force, report)
+                ):
+                    budget -= 1
+                    retry = self._channel_to_verify(contact, False)
+                    if retry is not None and budget > 0:
+                        self._verify(contact, retry, hunter, report)
+                        budget -= 1
+
+    # ------------------------------------------------------------------ email patterns
+    def _email_pattern(self, rel, domain: str) -> PatternGuess | None:
+        """The address pattern of this company, learned from emails already known there."""
+        rows = self.session.execute(
+            select(
+                ContactCandidate.first_name,
+                ContactCandidate.last_name,
+                ContactEmail.email,
+                ContactEmail.verification_status,
+                ContactEmail.origin,
+            )
+            .join(ContactEmail, ContactEmail.contact_id == ContactCandidate.id)
+            .where(
+                ContactCandidate.organization_id == self.tenant.organization_id,
+                ContactCandidate.company_id == rel.company_id,
+            )
+        )
+        samples = [
+            Sample(first, last, email, str(status))
+            for first, last, email, status, origin in rows
+            # An unconfirmed guess is not evidence of the pattern (that would be circular).
+            if origin != EmailOrigin.PATTERN_PREDICTED
+            or str(status) == EmailVerificationStatus.VALID
+        ]
+        return infer_pattern(samples, domain)
+
+    def _predict_email(self, contact, pattern: PatternGuess | None, report) -> ContactEmail | None:
+        if pattern is None:
+            return None
+        address = pattern.predict(contact.first_name, contact.last_name)
+        if not address or any(c.email == address for c in contact.channels):
+            return None
+        channel = self.contacts._add_email(contact, address, "PATTERN")
+        channel.origin = EmailOrigin.PATTERN_PREDICTED
+        report.predicted_emails += 1
+        self.session.add(
+            ContactEvidence(
+                organization_id=self.tenant.organization_id,
+                contact_id=contact.id,
+                source_type=EvidenceSourceType.EMAIL_VERIFICATION.value,
+                provider_key="PATTERN",
+                snippet=(
+                    f"Address predicted from the company's email pattern {pattern.pattern} "
+                    f"({pattern.people} known addresses fit it); needs mailbox verification"
+                )[:500],
+                retrieved_at=self.now,
+            )
+        )
+        self.session.flush()
+        self.session.expire(contact, ["channels"])
+        return channel
 
     def _channel_to_verify(self, contact, force) -> ContactEmail | None:
         for channel in contact.channels:
@@ -1285,40 +1374,112 @@ class DecisionMakerService:
             self.session.expire(contact, ["channels"])
         return True
 
+    # ------------------------------------------------------------------ mailbox verification
+    def _verifiers(self, domain: str | None = None) -> list:
+        """Configured mailbox checkers, cheapest first; Hunter last as the fallback.
+
+        Google Workspace and Microsoft 365 hide whether a mailbox exists from simple checks, so
+        for those domains ZeroBounce (better at them) moves to the front when it is configured.
+        """
+        order = [
+            key.strip().upper()
+            for key in os.getenv("EMAIL_VERIFIER_ORDER", DEFAULT_VERIFIER_ORDER).split(",")
+            if key.strip()
+        ]
+        if "HUNTER" not in order:
+            order.append("HUNTER")
+        providers = []
+        for key in dict.fromkeys(order):
+            provider = self._provider(key)
+            if (
+                provider is not None
+                and provider.configured
+                and ProviderCapability.VERIFY_EMAIL in provider.capabilities
+            ):
+                providers.append(provider)
+        keys = [p.key for p in providers]
+        if domain and "ZEROBOUNCE" in keys and keys[0] != "ZEROBOUNCE":
+            if self._mail_host_kind(domain) in {"GOOGLE", "MICROSOFT"}:
+                providers.sort(key=lambda p: p.key != "ZEROBOUNCE")
+        return providers
+
+    def _mail_host_kind(self, domain: str) -> str | None:
+        if self._mail_host is None:
+            from marketingiq.infrastructure.email_verifiers import MailHostLookup
+
+            self._mail_host = MailHostLookup()
+        try:
+            return self._mail_host(domain)
+        except Exception:  # noqa: BLE001 - a DNS hiccup only changes the checker order
+            return None
+
     def _verify(self, contact, channel, hunter, report) -> None:
+        """Check one address with the cheapest checker; fall back when it cannot decide."""
+        domain = channel.email.rpartition("@")[2]
+        verifiers = self._verifiers(domain)
+        if not verifiers and hunter is not None and hunter.configured:
+            verifiers = [hunter]
+        for index, provider in enumerate(verifiers):
+            decided = self._verify_with(provider, contact, channel, report)
+            if decided or index == len(verifiers) - 1:
+                return
+            report.notes.append(
+                f"EMAIL_VERIFY_FALLBACK: {VERIFIER_LABELS.get(provider.key, provider.key)} "
+                f"could not decide; asking {VERIFIER_LABELS.get(verifiers[index + 1].key)}"
+            )
+
+    def _verify_with(self, provider, contact, channel, report) -> bool:
+        """True when the answer is final (no other checker could improve on it)."""
+        label = VERIFIER_LABELS.get(provider.key, provider.key)
         usage, _ = self.contacts._usage(
-            hunter, contact.company_id, "EMAIL_VERIFY", self.contacts.verify_ttl, True
+            provider, contact.company_id, "EMAIL_VERIFY", self.contacts.verify_ttl, True
         )
         report.email_verifications += 1
+        report.checks_by_verifier[provider.key] = report.checks_by_verifier.get(provider.key, 0) + 1
         try:
-            result = hunter.verify_email(channel.email)
+            result = provider.verify_email(channel.email)
         except ProviderError as error:
             usage.response_status, usage.error_category = "FAILURE", error.category
             usage.completed_at = self.now
-            report.notes.append(f"EMAIL_VERIFY_{error.category}")
-            report.notes.append(f"Hunter said: {str(error)[:200]}")
-            return
+            prefix = "EMAIL_VERIFY" if provider.key == "HUNTER" else f"EMAIL_VERIFY_{provider.key}"
+            report.notes.append(f"{prefix}_{error.category}")
+            report.notes.append(f"{label} said: {str(error)[:200]}")
+            return False
         found = result.contacts[0] if result.contacts else None
         raw = (found.reference or "unknown").lower() if found else "unknown"
-        channel.verification_status = VERIFY_MAP.get(raw, EmailVerificationStatus.UNVERIFIABLE)
-        channel.verification_score = found.confidence if found else None
-        channel.verified_at = self.now
-        channel.verification_source = "HUNTER_VERIFIER"
-        contact.last_verified_at = self.now
+        status = VERIFY_MAP.get(raw, EmailVerificationStatus.UNVERIFIABLE)
+        score = found.confidence if found else None
         usage.success, usage.response_status, usage.completed_at = True, "SUCCESS", self.now
         usage.credits_used, usage.credits_remaining = result.credits_used, result.credits_remaining
         report.credits_used += int(result.credits_used or 0)
+        # Accept-all without a score: Hunter's score could still make a found address sendable
+        # (never a predicted one, so no fallback is spent on those).
+        undecided = status == EmailVerificationStatus.UNVERIFIABLE or (
+            status == EmailVerificationStatus.ACCEPT_ALL
+            and score is None
+            and channel.origin != EmailOrigin.PATTERN_PREDICTED
+        )
+        if undecided and channel.verified_at is not None and is_sendable(
+            channel.verification_status, channel.verification_score, channel.origin
+        ):
+            return False  # keep the earlier, better answer and let the next checker try
+        channel.verification_status = status
+        channel.verification_score = score
+        channel.verified_at = self.now
+        channel.verification_source = f"{provider.key}_VERIFIER"
+        contact.last_verified_at = self.now
         self.session.add(
             ContactEvidence(
                 organization_id=self.tenant.organization_id,
                 contact_id=contact.id,
                 source_type=EvidenceSourceType.EMAIL_VERIFICATION.value,
-                provider_key=hunter.key,
-                snippet=f"Mailbox verification result: {channel.verification_status}",
+                provider_key=provider.key,
+                snippet=f"Mailbox verification result ({label}): {channel.verification_status}",
                 retrieved_at=self.now,
             )
         )
         self.session.flush()
+        return not undecided
 
     @staticmethod
     def _outcome(scope) -> DiscoveryOutcome:
@@ -1432,6 +1593,10 @@ class DecisionMakerService:
         hunter = self._provider("HUNTER")
         return {
             "hunter_configured": bool(hunter and hunter.configured),
+            "email_verifiers": [
+                {"key": p.key, "label": VERIFIER_LABELS.get(p.key, p.key)}
+                for p in self._verifiers()
+            ],
             "ai_configured": bool(self.ai_client and self.ai_client.configured),
             "ai_model": getattr(self.ai_client, "model", None) if self.ai_client else None,
         }
@@ -1610,22 +1775,38 @@ class DecisionMakerService:
         self._evaluate(scope, specs)
 
     def find_email(self, relationship_id: str, contact_id: str) -> dict[str, Any]:
+        """Predict from the company's email pattern (free) and verify; else ask Hunter."""
         require_permission(self.tenant, Permission.SPEND_PROVIDER_CREDITS)
         contact = self._scoped_contact(relationship_id, contact_id)
         hunter = self._provider("HUNTER")
-        if hunter is None or not hunter.configured:
-            raise ConflictError("HUNTER_NOT_CONFIGURED")
+        hunter_ok = hunter is not None and hunter.configured
         if not contact.first_name or not contact.last_name:
             raise ConflictError("EMAIL_FIND_NAME_REQUIRED")
         rel = self._relationship(relationship_id)
+        domain = self.contacts._domain(rel.company_id)
         report = RunReport()
-        self._find_email(rel, self.contacts._domain(rel.company_id), contact, hunter, True, report)
+        used = "PATTERN"
+        predicted = None
+        if self._verifiers(domain) or hunter_ok:
+            predicted = self._predict_email(contact, self._email_pattern(rel, domain), report)
+        if predicted is not None:
+            self._verify(contact, predicted, hunter, report)
+        if predicted is None or (
+            predicted.verification_status == EmailVerificationStatus.INVALID and hunter_ok
+        ):
+            if not hunter_ok:
+                raise ConflictError("HUNTER_NOT_CONFIGURED")
+            used = hunter.key
+            self._find_email(rel, domain, contact, hunter, True, report)
+            channel = self._channel_to_verify(contact, False)
+            if channel is not None and channel.verified_at is None:
+                self._verify(contact, channel, hunter, report)
         self._reevaluate(contact)
         self._audit(
             "decision_makers.email_find",
             "contact_candidate",
             contact.id,
-            {"provider": hunter.key, "operations": report.as_dict()},
+            {"provider": used, "operations": report.as_dict()},
         )
         self.session.flush()
         return self.detail(relationship_id, contact.id)
@@ -1634,8 +1815,8 @@ class DecisionMakerService:
         require_permission(self.tenant, Permission.SPEND_PROVIDER_CREDITS)
         contact = self._scoped_contact(relationship_id, contact_id)
         hunter = self._provider("HUNTER")
-        if hunter is None or not hunter.configured:
-            raise ConflictError("HUNTER_NOT_CONFIGURED")
+        if not self._verifiers():
+            raise ConflictError("EMAIL_VERIFIER_NOT_CONFIGURED")
         if not contact.channels:
             raise ConflictError("EMAIL_REQUIRED")
         report = RunReport()
@@ -1653,10 +1834,22 @@ class DecisionMakerService:
             "decision_makers.email_verify",
             "contact_candidate",
             contact.id,
-            {"provider": hunter.key, "result": channel.verification_status},
+            {
+                "provider": channel.verification_source,
+                "result": channel.verification_status,
+                "operations": report.as_dict(),
+            },
         )
         self.session.flush()
         return self.detail(relationship_id, contact.id)
+
+
+def _needs_email(contact) -> bool:
+    """No address that could still be good (only INVALID ones, or none at all)."""
+    return not any(
+        EmailVerificationStatus(c.verification_status) != EmailVerificationStatus.INVALID
+        for c in contact.channels
+    )
 
 
 def persona_output(row: ProductPersona) -> dict[str, Any]:

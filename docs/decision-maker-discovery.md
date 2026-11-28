@@ -120,6 +120,9 @@ No new required settings. Existing variables are reused:
 | Variable | Use |
 |---|---|
 | `HUNTER_API_KEY` | Hunter search, finder and verifier (credit phase) |
+| `REOON_API_KEY` (optional) | Reoon mailbox checks, tried before Hunter's verifier (much cheaper) |
+| `ZEROBOUNCE_API_KEY` (optional) | ZeroBounce mailbox checks; tried first for Google Workspace / Microsoft 365 mail |
+| `EMAIL_VERIFIER_ORDER` (optional) | Checker order, default `REOON,ZEROBOUNCE,HUNTER`; Hunter is always the last fallback |
 | `OPENAI_API_KEY` | Enables AI role resolution and page extraction; blank = rules only |
 | `CAMPAIGN_AI_MODEL`, `CAMPAIGN_AI_TIMEOUT_SECONDS` | Model and timeout for the AI calls |
 | `ROLE_RESOLVER_MODEL` (optional) | A cheaper model just for role checks; defaults to `CAMPAIGN_AI_MODEL` |
@@ -130,3 +133,20 @@ Database changes are in migration `20260923_21`:
 - new nullable columns on `contact_candidates` and `contact_emails`
 
 The migration is idempotent and existing contact rows remain valid.
+
+## Email patterns and cheaper mailbox checks
+
+For the top-ranked people without a usable address, MarketingIQ first predicts one from the
+company's own email pattern (for example `{f}.{last}`), learned from at least two people whose
+addresses are already known at that domain (INVALID addresses and unconfirmed guesses are not
+evidence). Names without Latin letters get no prediction. A predicted address is stored with
+origin `PATTERN_PREDICTED` and is only sendable after a checker confirms that exact mailbox
+(VALID); accept-all is not enough for a guess. If the guess comes back INVALID, Hunter's Email
+Finder is tried next.
+
+Every address is checked by the first configured checker in `EMAIL_VERIFIER_ORDER`. ZeroBounce
+moves to the front for domains whose MX records point to Google or Microsoft (looked up over
+DNS-over-HTTPS). When a checker answers "unknown", or "accept-all" without a score for a found
+address, the next checker is asked; Hunter is the last fallback. Each check is recorded as a
+provider usage row; the Costs page counts Reoon/ZeroBounce checks on their own line, priced with
+"Email check: price per check" in Cost settings (migration `20261128_27`).
