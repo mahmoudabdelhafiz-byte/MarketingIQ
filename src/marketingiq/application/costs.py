@@ -49,12 +49,14 @@ REPLY_EVENTS = (
 )
 PRICE_FIELDS = (
     "provider_credit_cost",
+    "email_check_cost",
     "ai_input_per_million",
     "ai_output_per_million",
     "web_search_cost",
     "monthly_fixed_cost",
 )
 MAX_DAYS = 366
+EMAIL_CHECKERS = ("REOON", "ZEROBOUNCE")
 
 
 def _money(value: Decimal) -> float:
@@ -143,6 +145,8 @@ class CostReportService:
                        prices["ai_output_per_million"], scale=1_000_000),
             self._line("AI web searches", usage["ai_web_searches"], "search",
                        prices["web_search_cost"]),
+            self._line("Email checks (Reoon / ZeroBounce)", usage["email_checks"], "check",
+                       prices["email_check_cost"]),
         ]  # fmt: skip
         # Hunter does not report credits per request: those requests count as one credit each.
         cost_lines[0]["estimated_quantity"] = usage["provider_credits_estimated"]
@@ -203,14 +207,23 @@ class CostReportService:
             ProviderUsage.requested_at < end,
             ProviderUsage.cache_hit.is_(False),
         )
+        credit_rows = (*paid, ProviderUsage.provider_key.not_in(EMAIL_CHECKERS))
         credits = self.session.scalar(
-            select(func.coalesce(func.sum(ProviderUsage.credits_used), 0)).where(*paid)
+            select(func.coalesce(func.sum(ProviderUsage.credits_used), 0)).where(*credit_rows)
         )
         # Hunter does not report credits per request; count each successful paid request as one.
         estimated = self.session.scalar(
             select(func.count(ProviderUsage.id)).where(
-                *paid,
+                *credit_rows,
                 ProviderUsage.credits_used.is_(None),
+                ProviderUsage.success.is_(True),
+            )
+        )
+        # Reoon and ZeroBounce charge per completed check (not for "unknown" answers).
+        email_checks = self.session.scalar(
+            select(func.coalesce(func.sum(ProviderUsage.credits_used), 0)).where(
+                *paid,
+                ProviderUsage.provider_key.in_(EMAIL_CHECKERS),
                 ProviderUsage.success.is_(True),
             )
         )
@@ -248,6 +261,7 @@ class CostReportService:
         return {
             "provider_credits": int(credits or 0) + int(estimated or 0),
             "provider_credits_estimated": int(estimated or 0),
+            "email_checks": int(email_checks or 0),
             "ai_input_tokens": int(campaign_in or 0) + tokens_in,
             "ai_output_tokens": int(campaign_out or 0) + tokens_out,
             "ai_web_searches": searches,

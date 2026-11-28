@@ -211,6 +211,8 @@ def validate_deployment_environment(
         "ai_company_discovery": ai_enabled[AIFeature.DISCOVERY],
         "decision_maker_ai": ai_enabled[AIFeature.DECISION_MAKER],
         "hunter": bool(values.get("HUNTER_API_KEY", "").strip()),
+        "reoon": bool(values.get("REOON_API_KEY", "").strip()),
+        "zerobounce": bool(values.get("ZEROBOUNCE_API_KEY", "").strip()),
         "engagement_webhook": webhook_enabled,
     }
     return DeploymentConfigReport(tuple(dict.fromkeys(errors)), integrations)

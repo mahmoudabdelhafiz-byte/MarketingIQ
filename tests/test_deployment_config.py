@@ -27,6 +27,8 @@ def test_minimal_shared_hosting_config_is_valid():
         "ai_company_discovery": False,
         "decision_maker_ai": False,
         "hunter": False,
+        "reoon": False,
+        "zerobounce": False,
         "engagement_webhook": False,
     }
 

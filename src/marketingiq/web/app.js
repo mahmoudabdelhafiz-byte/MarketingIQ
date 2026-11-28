@@ -67,7 +67,8 @@
 
   Object.assign(FRIENDLY_ERRORS, {
     DECISION_MAKERS_PERSONAS_REQUIRED: "Add target personas (or buyer roles) to the product first.",
-    HUNTER_NOT_CONFIGURED: "Hunter is not configured, so emails cannot be found or verified.",
+    HUNTER_NOT_CONFIGURED: "Hunter is not configured, and no email pattern is known for this company yet.",
+    EMAIL_VERIFIER_NOT_CONFIGURED: "No email checker is set up. Add a Reoon, ZeroBounce or Hunter API key.",
     CAMPAIGN_DRAFT_CONTACT_EXCLUDED: "This person was excluded. Reset the review to use them.",
     CAMPAIGN_DRAFT_CONTACT_EMPLOYMENT_NOT_CURRENT:
       "Evidence says this person no longer holds the role (or sources conflict). Approve them manually if you know otherwise.",
@@ -120,9 +121,9 @@
   ["CURRENT_CONFIRMED", "READY_FOR_DRAFT", "VERIFIED", "HIGH"].forEach((x) => GOOD.add(x));
   [
     "CURRENT_LIKELY", "MEDIUM", "EMAIL_UNVERIFIED", "CONTACT_FOUND_EMAIL_MISSING", "CURRENT_UNCERTAIN",
-    "PROVIDER_FOUND", "UNVERIFIED", "INSUFFICIENT_EVIDENCE", "LOW", "UNKNOWN",
+    "PROVIDER_FOUND", "UNVERIFIED", "INSUFFICIENT_EVIDENCE", "LOW", "UNKNOWN", "PATTERN_PREDICTED",
   ].forEach((x) => WARN.add(x));
-  ["FORMER", "CONFLICTING", "EXCLUDED", "NOT_RELEVANT", "NONE", "PATTERN_PREDICTED"].forEach((x) => BAD.add(x));
+  ["FORMER", "CONFLICTING", "EXCLUDED", "NOT_RELEVANT", "NONE"].forEach((x) => BAD.add(x));
 
   const state = {
     token: safeGet(TOKEN_KEY),
@@ -2209,7 +2210,7 @@
             ],
             detail.emails,
           )
-        : h("div", { class: "empty" }, "No email yet. Emails come only from a provider or from you — never guessed."),
+        : h("div", { class: "empty" }, "No email yet. An address comes from a provider, from you, or from the company's own email pattern — a pattern guess is only used once a checker confirms the mailbox."),
       h("h3", null, "Evidence"),
       table(
         [
@@ -2237,7 +2238,7 @@
           ? h("a", { class: "btn primary", href: `#/companies/${ctx.id}/campaigns`, onclick: () => { state.draftContact = contactId; dialog.close(); } }, "Write email →")
           : null,
       ),
-      h("p", { class: "muted small" }, "Find/verify email use Hunter credits. Approve/Exclude are recorded in the audit trail."),
+      h("p", { class: "muted small" }, "Find email tries the company's email pattern first (free), then Hunter. Every address is checked by the cheapest email checker you have set up (Reoon or ZeroBounce), with Hunter as the fallback. Approve/Exclude are recorded in the audit trail."),
     ]);
   }
 
@@ -2252,7 +2253,7 @@
         {
           submitLabel: "Verify",
           onSubmit: async () => {
-            await post(`${base}/contacts/${contact.id}/verify-email`, { provider: "HUNTER", force_refresh: false, email: email.value.trim() || null });
+            await post(`${base}/contacts/${contact.id}/verify-email`, { provider: "AUTO", force_refresh: false, email: email.value.trim() || null });
             toast("Verification complete");
             refresh();
           },
@@ -2381,10 +2382,10 @@
             ? h("button", { class: "btn small", type: "button", onclick: personAction(c.id, "review", { action: "APPROVE", note: "Approved from Campaigns" }, "Approved") }, "Approve this person")
             : null,
           blockers.some((b) => b.code === "no_email") && c.first_name && c.last_name
-            ? h("button", { class: "btn small", type: "button", onclick: personAction(c.id, "find-email", {}, "Email search complete") }, "Find email (Hunter credit)")
+            ? h("button", { class: "btn small", type: "button", onclick: personAction(c.id, "find-email", {}, "Email search complete") }, "Find email (may use a credit)")
             : null,
           blockers.some((b) => b.code === "unverified")
-            ? h("button", { class: "btn small", type: "button", onclick: personAction(c.id, "verify-email", {}, "Verification complete") }, "Verify email (Hunter credit)")
+            ? h("button", { class: "btn small", type: "button", onclick: personAction(c.id, "verify-email", {}, "Verification complete") }, "Verify email (uses a check)")
             : null,
           h("a", { class: "btn small", href: `#/companies/${ctx.id}/contacts` }, "Review evidence"),
         ),
@@ -2823,6 +2824,7 @@
     const currency = input({ value: settings.currency || "USD", maxlength: 3, required: true });
     const num = (value) => input({ type: "number", min: 0, step: "0.0001", value: value ?? "" });
     const credit = num(settings.provider_credit_cost);
+    const check = num(settings.email_check_cost);
     const aiIn = num(settings.ai_input_per_million);
     const aiOut = num(settings.ai_output_per_million);
     const search = num(settings.web_search_cost);
@@ -2833,6 +2835,7 @@
         h("p", { class: "muted small" }, "Your own prices. Leave a field empty if you don't pay for it; usage still shows."),
         field("Currency", currency, "3 letters, e.g. USD, SAR, EGP"),
         h("div", { class: "form-grid" }, field("Hunter: price per credit", credit, "Plan price ÷ credits per month"), field("AI web search: price per search", search)),
+        h("div", { class: "form-grid" }, field("Email check (Reoon / ZeroBounce): price per check", check, "Plan price ÷ checks included"), h("div")),
         h("div", { class: "form-grid" }, field("AI: price per 1M input tokens", aiIn), field("AI: price per 1M output tokens", aiOut)),
         field("Monthly fixed costs", fixed, "Subscriptions and hosting, spread over the period"),
       ],
@@ -2841,6 +2844,7 @@
           await put("/costs/settings", {
             currency: currency.value.trim().toUpperCase(),
             provider_credit_cost: numOrNull(credit.value),
+            email_check_cost: numOrNull(check.value),
             ai_input_per_million: numOrNull(aiIn.value),
             ai_output_per_million: numOrNull(aiOut.value),
             web_search_cost: numOrNull(search.value),
