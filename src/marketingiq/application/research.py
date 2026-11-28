@@ -27,7 +27,7 @@ WORKFLOW_VERSION = "company-research-v1"
 class ProviderRegistry:
     def __init__(self, providers: list[CompanyEnrichmentProvider]) -> None:
         self._providers = {provider.key: provider for provider in providers}
-        self._priority = {"PUBLIC_WEB": 10, "HUNTER": 100}
+        self._priority = {"PUBLIC_WEB": 10, "REOON": 50, "ZEROBOUNCE": 60, "HUNTER": 100}
 
     def get(self, key: str) -> CompanyEnrichmentProvider:
         try:

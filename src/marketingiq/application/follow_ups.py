@@ -549,7 +549,9 @@ def _stop_reason(session: Session, item: OutboundFollowUp) -> str | None:
                 return f"CONVERSATION_{preferred}"
         return "CONVERSATION_REPLIED"
     email = session.get(ContactEmail, item.contact_email_id)
-    if email is None or not is_sendable(email.verification_status, email.verification_score):
+    if email is None or not is_sendable(
+        email.verification_status, email.verification_score, email.origin
+    ):
         return "EMAIL_NOT_VERIFIED"
     suppressed = session.scalar(
         select(SuppressionEntry.id).where(

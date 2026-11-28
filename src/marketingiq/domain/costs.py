@@ -21,6 +21,8 @@ class OrganizationCostSettings(Base):
     currency: Mapped[str] = mapped_column(String(3), default="USD")
     # Per Hunter credit; per million AI tokens; per AI web search; monthly subscriptions.
     provider_credit_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
+    # Per mailbox check with Reoon or ZeroBounce.
+    email_check_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
     ai_input_per_million: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
     ai_output_per_million: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
     web_search_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))

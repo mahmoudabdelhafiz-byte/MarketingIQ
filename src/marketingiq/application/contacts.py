@@ -25,7 +25,7 @@ from marketingiq.domain.models import (
     QualificationStatus,
     RedistributionStatus,
 )
-from marketingiq.domain.providers import ProviderError
+from marketingiq.domain.providers import ProviderCapability, ProviderError
 
 
 def match_buyer_role(target: str, title: str | None, department: str | None, seniority: str | None):
@@ -364,7 +364,7 @@ class ContactDiscoveryService:
         )
         if not channel:
             raise ConflictError("EMAIL_REQUIRED")
-        provider = self.registry.get(provider_key)
+        provider = self._verifier(provider_key)
         # Verification freshness is channel-specific; the channel timestamp is the cache key.
         usage, cached = self._usage(
             provider, contact.company_id, "EMAIL_VERIFY", self.verify_ttl, True
@@ -396,6 +396,7 @@ class ContactDiscoveryService:
                 }
                 channel.verification_status = mapping.get(raw, EmailVerificationStatus.UNVERIFIABLE)
                 channel.verification_score = found.confidence if found else None
+                channel.verification_source = f"{provider.key}_VERIFIER"
                 channel.verified_at = self.now
                 contact.last_verified_at = self.now
                 usage.success = True
@@ -421,6 +422,20 @@ class ContactDiscoveryService:
             contact.normalized_buyer_role,
         )
         return contact
+
+    def _verifier(self, provider_key):
+        """"AUTO": the cheapest configured mailbox checker (Reoon, ZeroBounce, then Hunter)."""
+        if (provider_key or "AUTO").upper() != "AUTO":
+            return self.registry.get(provider_key)
+        order = os.getenv("EMAIL_VERIFIER_ORDER", "REOON,ZEROBOUNCE,HUNTER").split(",")
+        for key in [*order, "HUNTER"]:
+            try:
+                provider = self.registry.get(key.strip())
+            except ValueError:
+                continue
+            if provider.configured and ProviderCapability.VERIFY_EMAIL in provider.capabilities:
+                return provider
+        return self.registry.get("HUNTER")
 
     def _audit(self, action, company_id, qualification_id, contact_id, provider, result, role):
         self.session.add(

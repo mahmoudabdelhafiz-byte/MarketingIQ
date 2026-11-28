@@ -14,6 +14,7 @@ from marketingiq.infrastructure.ai_discovery import KEY as AI_SOURCE_KEY
 from marketingiq.infrastructure.ai_discovery import build_ai_discovery_provider
 from marketingiq.infrastructure.database import create_database_engine, create_session_factory
 from marketingiq.infrastructure.discovery import HunterDiscoveryProvider
+from marketingiq.infrastructure.email_verifiers import ReoonVerifier, ZeroBounceVerifier
 from marketingiq.infrastructure.job_lock import mysql_job_lock
 from marketingiq.infrastructure.providers import HunterProvider, PublicWebProvider
 
@@ -26,7 +27,9 @@ def main() -> None:
         raise RuntimeError("DISCOVERY_CRON_BATCH_SIZE must be an integer") from error
 
     engine = create_database_engine()
-    registry = ProviderRegistry([PublicWebProvider(), HunterProvider()])
+    registry = ProviderRegistry(
+        [PublicWebProvider(), HunterProvider(), ReoonVerifier(), ZeroBounceVerifier()]
+    )
     with mysql_job_lock(engine, "company-discovery") as acquired:
         if not acquired:
             print(json.dumps({"reason": "already_running", "status": "skipped"}, sort_keys=True))

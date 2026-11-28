@@ -15,6 +15,7 @@ from marketingiq.application.tenant import TenantContext
 class CostSettingsRequest(BaseModel):
     currency: str = Field(default="USD", min_length=3, max_length=3)
     provider_credit_cost: float | None = Field(default=None, ge=0, le=1_000_000)
+    email_check_cost: float | None = Field(default=None, ge=0, le=1_000_000)
     ai_input_per_million: float | None = Field(default=None, ge=0, le=1_000_000)
     ai_output_per_million: float | None = Field(default=None, ge=0, le=1_000_000)
     web_search_cost: float | None = Field(default=None, ge=0, le=1_000_000)

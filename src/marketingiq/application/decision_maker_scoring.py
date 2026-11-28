@@ -68,7 +68,7 @@ class EmailView:
 
     @property
     def sendable(self) -> bool:
-        return is_sendable(self.verification_status, self.verification_score)
+        return is_sendable(self.verification_status, self.verification_score, self.origin)
 
 
 def _aware(value: datetime | None) -> datetime | None:
