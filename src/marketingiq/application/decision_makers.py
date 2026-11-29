@@ -43,7 +43,14 @@ from marketingiq.application.decision_maker_scoring import (
     parse_provider_date,
     suitability,
 )
-from marketingiq.application.email_patterns import PatternGuess, Sample, infer_pattern
+from marketingiq.application.email_patterns import (
+    PATTERNS,
+    PatternGuess,
+    Sample,
+    infer_pattern,
+    name_part,
+    render,
+)
 from marketingiq.application.email_policy import is_sendable
 from marketingiq.application.errors import ConflictError, NotFoundError
 from marketingiq.application.role_resolver import (
@@ -86,6 +93,15 @@ WORKFLOW_VERSION = "decision-maker-discovery-v1"
 RUN_ACTION = "decision_makers.discovered"
 MAX_PERSONAS = 12
 MAX_EMAIL_OPERATIONS = 12
+MAX_GRAVATAR_LOOKUPS = 30  # per run; free, but keep it polite
+GRAVATAR_PATTERNS = (
+    "{first}.{last}",
+    "{f}.{last}",
+    "{first}",
+    "{f}{last}",
+    "{first}{last}",
+    "{first}_{last}",
+)
 DEFAULT_VERIFIER_ORDER = "REOON,ZEROBOUNCE,HUNTER"
 VERIFIER_LABELS = {"HUNTER": "Hunter", "REOON": "Reoon", "ZEROBOUNCE": "ZeroBounce"}
 HUNTER_SEARCH_LIMIT = 25
@@ -151,6 +167,10 @@ class RunReport:
     email_finds: int = 0
     email_verifications: int = 0
     predicted_emails: int = 0
+    published_emails_found: int = 0
+    published_emails_matched: int = 0
+    gravatar_lookups: int = 0
+    gravatar_hits: int = 0
     checks_by_verifier: dict[str, int] = field(default_factory=dict)
     credits_used: int = 0
     notes: list[str] = field(default_factory=list)
@@ -174,6 +194,12 @@ class RunReport:
                 "email_verifications": self.email_verifications,
                 "by_verifier": dict(self.checks_by_verifier),
                 "predicted_emails": self.predicted_emails,
+            },
+            "free_email_signals": {
+                "published_on_website": self.published_emails_found,
+                "published_matched_to_people": self.published_emails_matched,
+                "gravatar_lookups": self.gravatar_lookups,
+                "gravatar_hits": self.gravatar_hits,
             },
             "notes": self.notes,
         }
@@ -268,11 +294,15 @@ class DecisionMakerService:
         ai_client=_DEFAULT,
         page_scanner=_DEFAULT,
         mail_host=None,
+        email_signals=None,
         now: datetime | None = None,
     ) -> None:
         self.session, self.tenant, self.registry = session, tenant, registry
         # Callable(domain) -> "GOOGLE" | "MICROSOFT" | "OTHER" | None; built on first need.
         self._mail_host = mail_host
+        # Free checks without an API key (GravatarLookup); None switches them off.
+        self.email_signals = email_signals
+        self._published: dict[str, str] = {}
         self.now = now or datetime.now(UTC)
         self.contacts = ContactDiscoveryService(session, tenant, registry, now=self.now)
         if ai_client is _DEFAULT:
@@ -592,6 +622,9 @@ class DecisionMakerService:
         self._adopt_current_qualification(scope, qualification.id)
         self._resolve_roles(scope, specs, observed_ids, force_refresh, report)
         self._evaluate(scope, specs)
+        # Free, no credits: addresses on the company's site, its email pattern, Gravatar.
+        self._free_email_phase(rel, domain, scope, report)
+        self._evaluate(scope, specs)
 
         if allow_provider_credits and (
             (hunter is not None and hunter.configured) or self._verifiers(domain)
@@ -746,6 +779,8 @@ class DecisionMakerService:
         scan = self.page_scanner.scan(domain)
         usage.completed_at, usage.credits_used = self.now, 0
         report.public_pages_fetched = scan.fetched
+        self._published = dict(getattr(scan, "emails", {}) or {})
+        report.published_emails_found = len(self._published)
         people = [(page, person) for page in scan.pages for person in page.people]
         if not people and self.ai_client is not None and self.ai_client.configured:
             people = self._ai_extract(rel, company_name, scan.pages, report)
@@ -1262,6 +1297,99 @@ class DecisionMakerService:
                     if retry is not None and budget > 0:
                         self._verify(contact, retry, hunter, report)
                         budget -= 1
+
+    # ------------------------------------------------------------------ free email signals
+    def _free_email_phase(self, rel, domain, scope, report) -> None:
+        self._attach_published(scope, domain, report)
+        ranked = sorted(
+            [c for c in scope if c.persona_rank is not None],
+            key=lambda c: (c.persona_rank, c.persona_name or ""),
+        )
+        if not ranked:
+            return
+        pattern = self._email_pattern(rel, domain)
+        for contact in ranked:
+            if not _needs_email(contact):
+                continue
+            if self._predict_email(contact, pattern, report) is None:
+                self._gravatar_probe(contact, domain, report)
+
+    def _attach_published(self, scope, domain, report) -> None:
+        """Give people the addresses the company itself published for them."""
+        published = {email.split("@", 1)[0]: (email, url) for email, url in self._published.items()}
+        if not published:
+            return
+        owners: dict[str, dict[str, Any]] = {}
+        for contact in scope:
+            if not name_part(contact.first_name):
+                continue
+            for pattern in PATTERNS:
+                local = render(pattern, contact.first_name, contact.last_name)
+                if local and local in published:
+                    owners.setdefault(local, {})[contact.id] = contact
+                    break
+        for local, people in owners.items():
+            if len(people) != 1:
+                continue  # "ahmed@" with two Ahmeds: not ours to pick
+            contact = next(iter(people.values()))
+            email, url = published[local]
+            if any(c.email == email for c in contact.channels):
+                continue
+            channel = self.contacts._add_email(contact, email, "PUBLIC_WEB")
+            channel.origin = EmailOrigin.PUBLISHED
+            report.published_emails_matched += 1
+            self.session.add(
+                ContactEvidence(
+                    organization_id=self.tenant.organization_id,
+                    contact_id=contact.id,
+                    source_type=EvidenceSourceType.COMPANY_WEBSITE.value,
+                    provider_key="PUBLIC_WEB",
+                    source_url=url[:2048],
+                    snippet=f"{email} is published on the company's website",
+                    retrieved_at=self.now,
+                    confidence=80,
+                )
+            )
+            self.session.flush()
+            self.session.expire(contact, ["channels"])
+
+    def _gravatar_probe(self, contact, domain, report) -> ContactEmail | None:
+        """Try the common address shapes against Gravatar (free); a hit is a candidate."""
+        if self.email_signals is None:
+            return None
+        for pattern in GRAVATAR_PATTERNS:
+            if report.gravatar_lookups >= MAX_GRAVATAR_LOOKUPS:
+                if "GRAVATAR_LOOKUP_CAP_REACHED" not in report.notes:
+                    report.notes.append("GRAVATAR_LOOKUP_CAP_REACHED")
+                return None
+            address = PatternGuess(pattern, domain, 0, 0).predict(
+                contact.first_name, contact.last_name
+            )
+            if not address or any(c.email == address for c in contact.channels):
+                continue
+            report.gravatar_lookups += 1
+            if self.email_signals.gravatar_exists(address) is not True:
+                continue
+            report.gravatar_hits += 1
+            channel = self.contacts._add_email(contact, address, "GRAVATAR")
+            channel.origin = EmailOrigin.PATTERN_PREDICTED
+            self.session.add(
+                ContactEvidence(
+                    organization_id=self.tenant.organization_id,
+                    contact_id=contact.id,
+                    source_type=EvidenceSourceType.EMAIL_VERIFICATION.value,
+                    provider_key="GRAVATAR",
+                    snippet=(
+                        f"A Gravatar profile exists for {address} (free check); "
+                        "the mailbox still needs verification"
+                    )[:500],
+                    retrieved_at=self.now,
+                )
+            )
+            self.session.flush()
+            self.session.expire(contact, ["channels"])
+            return channel
+        return None
 
     # ------------------------------------------------------------------ email patterns
     def _email_pattern(self, rel, domain: str) -> PatternGuess | None:

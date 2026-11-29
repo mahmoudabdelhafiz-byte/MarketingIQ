@@ -121,7 +121,7 @@
   ["CURRENT_CONFIRMED", "READY_FOR_DRAFT", "VERIFIED", "HIGH"].forEach((x) => GOOD.add(x));
   [
     "CURRENT_LIKELY", "MEDIUM", "EMAIL_UNVERIFIED", "CONTACT_FOUND_EMAIL_MISSING", "CURRENT_UNCERTAIN",
-    "PROVIDER_FOUND", "UNVERIFIED", "INSUFFICIENT_EVIDENCE", "LOW", "UNKNOWN", "PATTERN_PREDICTED",
+    "PROVIDER_FOUND", "UNVERIFIED", "INSUFFICIENT_EVIDENCE", "LOW", "UNKNOWN", "PATTERN_PREDICTED", "PUBLISHED",
   ].forEach((x) => WARN.add(x));
   ["FORMER", "CONFLICTING", "EXCLUDED", "NOT_RELEVANT", "NONE"].forEach((x) => BAD.add(x));
 
@@ -2105,7 +2105,7 @@
         h(
           "p",
           { class: "muted small" },
-          "Checks the company's own website first (free), then — only if you allow credits — one filtered Hunter search, email finding and verification for the top people. LinkedIn links are shown only when a source published them; LinkedIn is never scraped. Emails are never guessed.",
+          "Free first: the company's own website (people and the email addresses it publishes), the company's email pattern, and a Gravatar check. Then — only if you allow credits — one filtered Hunter search, email finding, and a mailbox check for the top people. A guessed address is never used until a mailbox check confirms it. LinkedIn links are shown only when a source published them; LinkedIn is never scraped.",
         ),
         summary.derived_personas
           ? h("p", { class: "small" }, "Using the product's buyer roles as personas. ", h("a", { href: `#/products/${state.dmProduct}` }, "Define target personas"), " for better results.")

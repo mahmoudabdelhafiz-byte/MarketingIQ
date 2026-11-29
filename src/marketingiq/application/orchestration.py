@@ -71,7 +71,14 @@ class AutomationOrchestrationService:
     def _decision_makers(self) -> DecisionMakerService:
         if self._decision_maker_factory is not None:
             return self._decision_maker_factory(self.session, self.tenant)
-        return DecisionMakerService(self.session, self.tenant, self.provider_registry)
+        from marketingiq.infrastructure.free_signals import default_email_signals
+
+        return DecisionMakerService(
+            self.session,
+            self.tenant,
+            self.provider_registry,
+            email_signals=default_email_signals(),
+        )
 
     def _persona_mode(self, product_id: str) -> bool:
         """Products with configured personas use evidence-based decision-maker discovery."""

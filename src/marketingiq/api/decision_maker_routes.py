@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from marketingiq.application.decision_makers import DecisionMakerService
 from marketingiq.application.research import ProviderRegistry
 from marketingiq.application.tenant import TenantContext
+from marketingiq.infrastructure.free_signals import default_email_signals
 
 
 class PersonaWrite(BaseModel):
@@ -52,7 +53,9 @@ def register_decision_maker_routes(
         factory = getattr(app.state, "decision_maker_factory", None)
         if factory is not None:
             return factory(db, context)
-        return DecisionMakerService(db, context, provider_registry_getter())
+        return DecisionMakerService(
+            db, context, provider_registry_getter(), email_signals=default_email_signals()
+        )
 
     @app.get(prefix + "/products/{product_id}/personas")
     def personas(product_id: str, svc: DecisionMakerService = Depends(service)):
