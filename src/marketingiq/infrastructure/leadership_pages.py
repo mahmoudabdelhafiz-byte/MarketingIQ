@@ -26,9 +26,11 @@ STRONG_HINT = re.compile(r"leadership|management|team|board|executive|directors|
 FALLBACK_PATHS = ("/about", "/about-us", "/leadership", "/our-team", "/team", "/management")
 CONTACT_HINT = re.compile(r"contact|اتصل|تواصل|اتصال", re.I)
 # Plain or lightly obfuscated addresses: name@domain, name [at] domain [dot] com
+# Spaces are allowed only around a written-out [at]/[dot], never around a real "." or "@",
+# so "o.khalid@acme.sa.\nPartners" stops at "acme.sa".
 EMAIL_TEXT = re.compile(
-    r"([a-z0-9._%+-]{1,64})\s*(?:@|\[at\]|\(at\))\s*"
-    r"((?:[a-z0-9-]+\s*(?:\.|\[dot\]|\(dot\))\s*)+[a-z]{2,24})",
+    r"([a-z0-9._%+-]{1,64})(?:@|\s*\[at\]\s*|\s*\(at\)\s*)"
+    r"((?:[a-z0-9-]+(?:\.|\s*\[dot\]\s*|\s*\(dot\)\s*))+[a-z]{2,24})(?![a-z0-9-])",
     re.I,
 )
 
