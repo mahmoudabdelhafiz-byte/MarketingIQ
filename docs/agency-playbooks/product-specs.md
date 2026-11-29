@@ -220,7 +220,7 @@ Project management, tasks, ticketing and meetings in one system; AI meeting note
 
 | Segment | Matched on (EN/AR keywords) | Angle used in drafts |
 |---|---|---|
-| Project-driven companies (contracting, engineering, IT services, consultancies) | contracting, engineering, consult, it services, projects, مقاولات, هندسية, استشارات, مشاريع | Decisions taken in meetings become tracked tasks automatically, so projects stop slipping between meetings. |
+| Project-driven companies (contracting, engineering, IT services, consultancies) | contracting, engineering, consult, it services, projects, مقاولات, هندسية, استشارات, مشاريع, epc, infrastructure, construction, مقاولات عامة, بنية تحتية | Decisions taken in meetings become tracked tasks automatically, so projects stop slipping between meetings. |
 | Organisations running internal or customer service desks | support, service desk, facility management, maintenance, صيانة, دعم فني, ادارة مرافق | Tickets, tasks and the meetings about them live in one place. |
 
 Buying committee (matched on job title, English or Arabic):
@@ -317,7 +317,7 @@ Smart attendance with geofence control and face recognition for staff working ac
 
 | Segment | Matched on (EN/AR keywords) | Angle used in drafts |
 |---|---|---|
-| Companies with field or multi-site workforces (facility management, security, construction, manpower, retail) | facility management, security services, construction, contracting, manpower, retail, cleaning, ادارة مرافق, حراسات, مقاولات, تجزئة, نظافة, عمالة | Attendance is recorded where the work happens, with face check and site geofence, instead of buddy punching or paper sheets. |
+| Companies with field or multi-site workforces (facility management, security, construction, manpower, retail) | facility management, security services, construction, contracting, manpower, retail, cleaning, ادارة مرافق, حراسات, مقاولات, تجزئة, نظافة, عمالة, manufacturing, factories, distribution, مصانع, توزيع | Attendance is recorded where the work happens, with face check and site geofence, instead of buddy punching or paper sheets. |
 | Ports, terminals, warehouses with shift work | port, terminal, warehouse, logistics, ميناء, مستودع, لوجست | Shift attendance per gate and yard area without extra hardware at every location. |
 
 Buying committee (matched on job title, English or Arabic):

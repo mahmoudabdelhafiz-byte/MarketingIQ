@@ -273,10 +273,19 @@ def run_one(session, public, org, user, tenant, domain, product_key) -> list[str
         out.append(f"| {part['part']} | {part['points']}/{part['max']} | {crit} |")
     out += ["", "Gaps:"] + [f"- {g}" for g in score["gaps"]]
 
+    brief = SalesAssistService(session, tenant, now=NOW).discovery_brief(rel.id, product.id)
+    out += ["", "### 4. Discovery-call brief (template, no AI)", ""]
+    out += ["Known (with source):"] + [
+        f"- {k['text']} — {k['source']}" for k in brief["researched_context"]
+    ]
+    out += ["", "Why-now hypotheses:"] + [
+        f"- {h}" for h in brief["brief"]["why_now_hypotheses"] or ["(no fresh signal)"]
+    ]
+    out += ["", "First three questions:"] + [f"- {q}" for q in brief["brief"]["questions"][:3]]
     contact = placeholder_contact(session, org, user, rel, company, product, playbook)
     out += [
         "",
-        f"### 4. Sequence plan (for a role-only placeholder: {contact.job_title})",
+        f"### 5. Sequence plan (for a role-only placeholder: {contact.job_title})",
         "",
         f"Country used: {score['country'] or 'unknown'}.",
         "",
@@ -292,15 +301,6 @@ def run_one(session, public, org, user, tenant, domain, product_key) -> list[str
             f"{step['channel']} | {status} | {body} |"
         )
 
-    brief = SalesAssistService(session, tenant, now=NOW).discovery_brief(rel.id, product.id)
-    out += ["", "### 5. Discovery-call brief (template, no AI)", ""]
-    out += ["Known (with source):"] + [
-        f"- {k['text']} — {k['source']}" for k in brief["researched_context"]
-    ]
-    out += ["", "Why-now hypotheses:"] + [
-        f"- {h}" for h in brief["brief"]["why_now_hypotheses"] or ["(no fresh signal)"]
-    ]
-    out += ["", "First three questions:"] + [f"- {q}" for q in brief["brief"]["questions"][:3]]
     out += ["", "---", ""]
     return out
 

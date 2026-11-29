@@ -11,7 +11,8 @@ calendars: a person confirms the dates before sending.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # Python weekday(): Monday=0 ... Sunday=6
 WEEKENDS = {"SA": {4, 5}, "EG": {4, 5}, "AE": {5, 6}}
@@ -64,6 +65,17 @@ def describe(day: date, country: str | None) -> DayInfo:
     holiday = holiday or FIXED_HOLIDAYS.get(country, {}).get((day.month, day.day))
     weekend = day.weekday() in WEEKENDS.get(country, DEFAULT_WEEKEND)
     return DayInfo(day, ramadan, last_ten, holiday, weekend)
+
+
+def local_date(moment: datetime, country: str | None) -> date:
+    """Today's date where the recipient is (UTC when the country or zone is unknown)."""
+    zone = TIMEZONES.get((country or "").upper())
+    if zone and moment.tzinfo is not None:
+        try:
+            return moment.astimezone(ZoneInfo(zone)).date()
+        except ZoneInfoNotFoundError:
+            pass
+    return moment.date()
 
 
 def next_outreach_day(earliest: date, country: str | None, limit_days: int = 60) -> DayInfo:

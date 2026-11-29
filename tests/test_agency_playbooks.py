@@ -508,3 +508,16 @@ def test_product_spec_doc_matches_playbooks():
     script = Path(__file__).resolve().parent.parent / "scripts" / "playbook_spec.py"
     result = subprocess.run([sys.executable, str(script), "--check"], check=False)
     assert result.returncode == 0, "Run: python scripts/playbook_spec.py"
+
+
+def test_menu_labels_are_not_signals():
+    pages = [page("Products\nWarehouse Automation\nContact")]
+    assert detect(pages, defs("digital_transformation"), NOW) == []
+
+
+def test_sequence_starts_on_the_recipients_local_date():
+    from marketingiq.application.local_calendar import local_date
+
+    late_utc = datetime(2026, 11, 29, 23, 0, tzinfo=UTC)
+    assert local_date(late_utc, "SA") == date(2026, 11, 30)
+    assert local_date(late_utc, None) == date(2026, 11, 29)

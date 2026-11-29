@@ -27,7 +27,12 @@
      "مقاولات",
      "هندسية",
      "استشارات",
-     "مشاريع"
+     "مشاريع",
+     "epc",
+     "infrastructure",
+     "construction",
+     "مقاولات عامة",
+     "بنية تحتية"
     ],
     "angle": "Decisions taken in meetings become tracked tasks automatically, so projects stop slipping between meetings.",
     "angle_ar": "تتحول القرارات المتخذة في الاجتماعات إلى مهام متابَعة تلقائياً، فلا تضيع بين اجتماع وآخر."

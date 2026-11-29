@@ -25,7 +25,7 @@ from marketingiq.application.authorization import Permission, require_permission
 from marketingiq.application.errors import ConflictError, NotFoundError
 from marketingiq.application.languages import language_name, resolve_language
 from marketingiq.application.lead_scoring import LeadScoringService
-from marketingiq.application.local_calendar import calendar_note, next_outreach_day
+from marketingiq.application.local_calendar import calendar_note, local_date, next_outreach_day
 from marketingiq.application.prompt_runner import PromptRunError, PromptRunner
 from marketingiq.application.tenant import TenantContext
 from marketingiq.domain.models import AuditLog
@@ -162,7 +162,7 @@ class SequenceService:
                 OutreachSequenceStep.status.in_(OPEN_STATUSES),
             )
         )
-        start, previous = self.now.date(), None
+        start, previous = local_date(self.now, country), None
         created = []
         for spec in arrange(playbook.sequence, consent_mode):
             earliest = start + timedelta(days=spec["day"])

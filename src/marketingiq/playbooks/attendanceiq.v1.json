@@ -32,7 +32,12 @@
      "مقاولات",
      "تجزئة",
      "نظافة",
-     "عمالة"
+     "عمالة",
+     "manufacturing",
+     "factories",
+     "distribution",
+     "مصانع",
+     "توزيع"
     ],
     "angle": "Attendance is recorded where the work happens, with face check and site geofence, instead of buddy punching or paper sheets.",
     "angle_ar": "يُسجَّل الحضور في موقع العمل نفسه مع التحقق من الوجه والنطاق الجغرافي للموقع، بدلاً من البصمة بالنيابة أو الكشوف الورقية."

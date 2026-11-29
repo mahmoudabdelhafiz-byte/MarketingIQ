@@ -41,6 +41,7 @@ from marketingiq.domain.providers import ProviderError
 MODEL_VERSION = "buying-signals-v1"
 MAX_PAGES = 6
 QUOTE_CHARS = 280
+MIN_QUOTE_WORDS = 6  # shorter matches are menu labels or headings, not statements
 DEFAULT_PAGE_HINTS = (
     "careers", "jobs", "join", "news", "media", "press", "about", "tender", "procurement",
     "وظائف", "التوظيف", "اخبار", "الاخبار", "المركز الاعلامي", "من نحن", "مناقصات",
@@ -183,6 +184,8 @@ def detect(
                     start = positions[match.start()]
                     end = positions[match.end() - 1] + 1
                     quote = _quote(page.text, start, end)
+                    if len(quote.split()) < MIN_QUOTE_WORDS:
+                        continue
                     years = tuple(sorted({int(y) for y in re.findall(r"\b(20\d{2})\b", quote)}))
                     stale = bool(years) and max(years) < now.year - 1
                     hit = SignalHit(
@@ -289,7 +292,8 @@ class BuyingSignalService:
             parts = urlsplit(candidate)
             if parts.scheme not in {"http", "https"} or parts.hostname not in allowed:
                 continue
-            if candidate.split("#")[0] in queue or candidate.split("#")[0] == url:
+            clean = candidate.split("#")[0]
+            if clean in queue or clean.rstrip("/") == url.rstrip("/"):
                 continue
             haystack = normalize(f"{label} {parts.path}")
             if any(hint in haystack for hint in hints):
@@ -301,6 +305,8 @@ class BuyingSignalService:
                 )
             except ProviderError as error:
                 errors.append(f"{candidate}: {error}"[:200])
+                continue
+            if any(p.url.rstrip("/") == page_url.rstrip("/") for p in pages):
                 continue
             pages.append(PageText(page_url, page_text(page_html)[0], page_retrieved))
         return pages, errors

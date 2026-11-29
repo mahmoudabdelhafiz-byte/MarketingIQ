@@ -15,8 +15,25 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
+def _table_options() -> dict[str, str]:
+    """Match the charset/collation of the referenced tables, or MySQL rejects the foreign keys."""
+    bind = op.get_bind()
+    if bind.dialect.name not in {"mysql", "mariadb"}:
+        return {}
+    collation = bind.execute(
+        sa.text(
+            "SELECT table_collation FROM information_schema.tables "
+            "WHERE table_schema = DATABASE() AND table_name = 'organizations'"
+        )
+    ).scalar()
+    if not collation:
+        return {}
+    return {"mysql_charset": collation.split("_", 1)[0], "mysql_collate": collation}
+
+
 def upgrade() -> None:
     existing = set(sa.inspect(op.get_bind()).get_table_names())
+    options = _table_options()
     if "outreach_sequence_steps" not in existing:
         op.create_table(
             "outreach_sequence_steps",
@@ -62,8 +79,7 @@ def upgrade() -> None:
             sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
             sa.Column("decided_by_user_id", sa.String(36), sa.ForeignKey("users.id")),
             sa.Column("decided_at", sa.DateTime(timezone=True)),
-            mysql_charset="utf8mb4",
-            mysql_collate="utf8mb4_unicode_ci",
+            **options,
         )
         op.create_index(
             "ix_outreach_sequence_steps_organization_id",
@@ -102,8 +118,7 @@ def upgrade() -> None:
             sa.Column("recorded_at", sa.DateTime(timezone=True), nullable=False),
             sa.Column("withdrawn_at", sa.DateTime(timezone=True)),
             sa.Column("withdrawn_reason", sa.String(255)),
-            mysql_charset="utf8mb4",
-            mysql_collate="utf8mb4_unicode_ci",
+            **options,
         )
         op.create_index(
             "ix_contact_consents_organization_id", "contact_consents", ["organization_id"]
