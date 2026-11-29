@@ -24,6 +24,25 @@ LEADERSHIP_HINT = re.compile(
 )
 STRONG_HINT = re.compile(r"leadership|management|team|board|executive|directors|founders", re.I)
 FALLBACK_PATHS = ("/about", "/about-us", "/leadership", "/our-team", "/team", "/management")
+CONTACT_HINT = re.compile(r"contact|اتصل|تواصل|اتصال", re.I)
+# Plain or lightly obfuscated addresses: name@domain, name [at] domain [dot] com
+EMAIL_TEXT = re.compile(
+    r"([a-z0-9._%+-]{1,64})\s*(?:@|\[at\]|\(at\))\s*"
+    r"((?:[a-z0-9-]+\s*(?:\.|\[dot\]|\(dot\))\s*)+[a-z]{2,24})",
+    re.I,
+)
+
+
+def harvest_emails(html: str, domain: str) -> set[str]:
+    """Addresses at the company's own domain published on a page (mailto links and text)."""
+    domain = domain.lower()
+    found = set()
+    for local, host in EMAIL_TEXT.findall(html or ""):
+        host = re.sub(r"\s*(?:\[dot\]|\(dot\))\s*", ".", host.lower()).replace(" ", "")
+        local = local.lower().strip(".")
+        if host in {domain, f"www.{domain}"} and local and not local.startswith("."):
+            found.add(f"{local}@{domain}")
+    return found
 SKIP_TAGS = frozenset({"script", "style", "noscript", "svg", "template", "iframe"})
 BLOCK_TAGS = frozenset(
     {
@@ -179,6 +198,12 @@ class ScanResult:
     pages: list[PageObservation] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     fetched: int = 0
+    # Addresses at the company's domain published on the pages read: {email: page url}
+    emails: dict[str, str] = field(default_factory=dict)
+
+    def keep_emails(self, html: str, domain: str, url: str) -> None:
+        for email in sorted(harvest_emails(html, domain)):
+            self.emails.setdefault(email, url)
 
 
 class _Collector(HTMLParser):
@@ -332,10 +357,12 @@ class LeadershipPageScanner:
         self._hosts = frozenset({domain, f"www.{domain}"})
         home = self._get(f"https://{domain}/", result)
         candidates: list[tuple[int, str]] = []
+        contact_page: str | None = None
         if home and not _same_site(home[0], domain):
             home = None
         if home:
             home_url, html, retrieved = home
+            result.keep_emails(html, domain, home_url)
             observation, links = self._observe(home_url, html, retrieved)
             if observation.people:
                 result.pages.append(observation)
@@ -345,6 +372,8 @@ class LeadershipPageScanner:
                     continue
                 path = urlsplit(url).path
                 label = f"{text} {path}"
+                if contact_page is None and CONTACT_HINT.search(label):
+                    contact_page = url
                 if LEADERSHIP_HINT.search(label):
                     score = 3 if STRONG_HINT.search(label) else 1
                     if url not in [u for _, u in candidates]:
@@ -360,6 +389,12 @@ class LeadershipPageScanner:
                 page_url, html, retrieved = fetched
                 if not _same_site(page_url, domain):
                     continue
+                result.keep_emails(html, domain, page_url)
                 observation, _ = self._observe(page_url, html, retrieved)
                 result.pages.append(observation)
+        # The contact page often lists named people's addresses; one extra page, same limits.
+        if contact_page and contact_page not in [u for _, u in candidates]:
+            fetched = self._get(contact_page, result)
+            if fetched and _same_site(fetched[0], domain):
+                result.keep_emails(fetched[1], domain, fetched[0])
         return result
