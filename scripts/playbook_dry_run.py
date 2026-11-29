@@ -28,7 +28,19 @@ from marketingiq.application.playbooks import playbook_for_product
 from marketingiq.application.sales_assist import SalesAssistService
 from marketingiq.application.sequences import SequenceService
 from marketingiq.application.tenant import TenantContext
-from marketingiq.domain import engagement, pipeline  # noqa: F401
+from marketingiq.domain import (  # noqa: F401  (every table, for create_all)
+    automation,
+    campaigns,
+    contact_imports,
+    costs,
+    decision_makers,
+    discovery,
+    engagement,
+    follow_ups,
+    outbound,
+    pipeline,
+    replies,
+)
 from marketingiq.domain.models import (
     ICP,
     Base,
