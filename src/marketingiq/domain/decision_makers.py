@@ -85,6 +85,7 @@ class EmailOrigin(enum.StrEnum):
     PROVIDER_FOUND = "PROVIDER_FOUND"
     PATTERN_PREDICTED = "PATTERN_PREDICTED"
     CUSTOMER_PROVIDED = "CUSTOMER_PROVIDED"
+    PUBLISHED = "PUBLISHED"  # shown on the company's own website
 
 
 class ProductPersona(Base, TimestampMixin):

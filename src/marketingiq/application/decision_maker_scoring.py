@@ -115,7 +115,8 @@ def best_email(emails: Sequence[EmailView]) -> EmailView | None:
 
 
 def email_state(email: EmailView | None) -> str:
-    """Display state: VERIFIED, INVALID, UNVERIFIED, PROVIDER_FOUND, PATTERN_PREDICTED, UNKNOWN."""
+    """Display state: VERIFIED, INVALID, UNVERIFIED, PROVIDER_FOUND, PATTERN_PREDICTED,
+    PUBLISHED (on the company's own website), UNKNOWN."""
 
     if email is None:
         return "UNKNOWN"
@@ -127,8 +128,8 @@ def email_state(email: EmailView | None) -> str:
         return "INVALID"
     if email.verified_at is not None:
         return "UNVERIFIED"
-    if email.origin == "PATTERN_PREDICTED":
-        return "PATTERN_PREDICTED"
+    if email.origin in {"PATTERN_PREDICTED", "PUBLISHED"}:
+        return email.origin
     return "PROVIDER_FOUND" if email.origin != "CUSTOMER_PROVIDED" else "UNVERIFIED"
 
 

@@ -150,3 +150,24 @@ DNS-over-HTTPS). When a checker answers "unknown", or "accept-all" without a sco
 address, the next checker is asked; Hunter is the last fallback. Each check is recorded as a
 provider usage row; the Costs page counts Reoon/ZeroBounce checks on their own line, priced with
 "Email check: price per check" in Cost settings (migration `20261128_27`).
+
+## Free email signals (no API key)
+
+Written for MarketingIQ (no third-party code), inspired by the techniques of open-source lead
+finders:
+
+- **Published addresses.** The website scan keeps every address at the company's own domain it
+  sees on the pages it reads (mailto links, plain text, "name [at] domain [dot] com"), and also
+  reads the Contact page. An address whose local part matches exactly one known person's name
+  (any supported pattern) is attached to that person with origin `PUBLISHED` and a website
+  evidence row. Ambiguous matches ("ahmed@" with two Ahmeds) are left alone.
+- **Company pattern.** Runs without credits too (see above).
+- **Gravatar.** For top-ranked people still without an address, up to six common address shapes
+  are looked up on Gravatar by SHA-256 hash (`d=404`); a profile means the mailbox is or was real.
+  A hit is stored as `PATTERN_PREDICTED` with evidence and still needs a mailbox check before it
+  can be sent to. At most 30 lookups per run; `GRAVATAR_LOOKUP=false` switches it off.
+- **Not done:** SMTP `RCPT TO` probing. It needs outbound port 25 (blocked on shared hosting) and
+  probing from the server that sends campaigns risks blacklisting it.
+
+The run report shows `free_email_signals` counts (found on the website, matched to people,
+Gravatar lookups and hits).
