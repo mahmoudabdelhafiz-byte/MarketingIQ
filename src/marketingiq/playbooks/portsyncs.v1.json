@@ -1,0 +1,212 @@
+{
+ "key": "portsyncs",
+ "version": 1,
+ "status": "active",
+ "product_names": [
+  "PortSyncs"
+ ],
+ "summary": "Mobile app connecting terminals, trucking companies, drivers, depots and customs: driver tracking, container tracking where carrier data is available, and reaching the trucking company quickly about violations or exceptions. Free core app with Pro services.",
+ "icp": {
+  "countries": [
+   "SA",
+   "AE",
+   "EG"
+  ],
+  "employee_min": 10,
+  "employee_max": null,
+  "segments": [
+   {
+    "id": "trucking_companies",
+    "label": "Container trucking and haulage companies",
+    "keywords": [
+     "trucking",
+     "haulage",
+     "transport",
+     "land freight",
+     "fleet",
+     "نقل بري",
+     "شاحنات",
+     "اسطول"
+    ],
+    "angle": "Track drivers and containers in one free app and be reachable when the terminal flags an issue with a truck.",
+    "angle_ar": "تتبّع السائقين والحاويات في تطبيق مجاني واحد، وكن متاحاً عندما تُبلغ المحطة عن ملاحظة على إحدى الشاحنات."
+   },
+   {
+    "id": "container_depots",
+    "label": "Container depots and empty yards",
+    "keywords": [
+     "depot",
+     "empty container",
+     "container yard",
+     "ساحة حاويات",
+     "مستودع حاويات"
+    ],
+    "angle": "Trucks and drivers visiting the depot are visible and reachable in one place.",
+    "angle_ar": "الشاحنات والسائقون الذين يزورون الساحة ظاهرون ويمكن الوصول إليهم في مكان واحد."
+   }
+  ],
+  "committee": [
+   {
+    "role": "economic_buyer",
+    "titles": [
+     "CEO",
+     "Chief Executive",
+     "General Manager",
+     "Managing Director",
+     "Chairman",
+     "Owner",
+     "Founder",
+     "رئيس تنفيذي",
+     "مدير عام",
+     "عضو منتدب",
+     "رئيس مجلس الادارة"
+    ]
+   },
+   {
+    "role": "champion",
+    "titles": [
+     "Fleet Manager",
+     "Operations Manager",
+     "Transport Manager",
+     "مدير الاسطول",
+     "مدير العمليات",
+     "مدير النقل"
+    ]
+   },
+   {
+    "role": "user",
+    "titles": [
+     "Dispatcher",
+     "Traffic Controller",
+     "مسؤول الحركة"
+    ]
+   }
+  ]
+ },
+ "signals": [
+  {
+   "id": "haulage_depot_business",
+   "tier": 1
+  },
+  {
+   "id": "new_branch_expansion",
+   "tier": 2
+  },
+  {
+   "id": "truck_gate_congestion",
+   "tier": 2
+  },
+  {
+   "id": "digital_transformation",
+   "tier": 3
+  }
+ ],
+ "scoring": {
+  "firmographic": {
+   "max": 35,
+   "segment_match": 15,
+   "country_match": 10,
+   "size_match": 10,
+   "size_min": 10,
+   "size_max": null
+  },
+  "signals": {
+   "max": 30,
+   "tier_points": {
+    "1": 15,
+    "2": 10,
+    "3": 5
+   },
+   "stale_after_days": 365
+  },
+  "stakeholders": {
+   "max": 20,
+   "economic_buyer": 8,
+   "champion_or_evaluator": 6,
+   "sendable_email": 6
+  },
+  "engagement": {
+   "max": 15,
+   "replied": 10,
+   "positive_reply": 15,
+   "meeting": 15
+  },
+  "bands": [
+   {
+    "min": 75,
+    "tier": "A",
+    "action": "Multi-thread: economic buyer + champion (and evaluator if found). Fully personalised sequence; seller reviews every step."
+   },
+   {
+    "min": 55,
+    "tier": "B",
+    "action": "Two contacts (buyer + one stakeholder). Signal-based opener, segment angle."
+   },
+   {
+    "min": 35,
+    "tier": "C",
+    "action": "One contact, light personalisation, or nurture with content until a signal appears."
+   },
+   {
+    "min": 0,
+    "tier": "D",
+    "action": "Do not contact yet. Close the listed data gaps or wait for a buying signal."
+   }
+  ],
+  "disqualifiers": [
+   "Company is an existing customer of this product (use account expansion instead)",
+   "Company or contact is on the do-not-contact list",
+   "Company is a direct competitor or a reseller of a competing product",
+   "Company outside the target countries with no stated presence in them"
+  ]
+ },
+ "sequence": [
+  {
+   "step": 1,
+   "day": 0,
+   "channel": "LINKEDIN_CONNECT",
+   "purpose": "Connect with the fleet or operations manager."
+  },
+  {
+   "step": 2,
+   "day": 2,
+   "channel": "LINKEDIN_MESSAGE",
+   "purpose": "Introduce the free app and ask how they track drivers today."
+  },
+  {
+   "step": 3,
+   "day": 5,
+   "channel": "EMAIL",
+   "purpose": "Free sign-up invitation with what the free tier includes (from the knowledge base)."
+  },
+  {
+   "step": 4,
+   "day": 9,
+   "channel": "CALL",
+   "purpose": "Call the published dispatch or office line."
+  },
+  {
+   "step": 5,
+   "day": 15,
+   "channel": "EMAIL_BREAKUP",
+   "purpose": "Close the loop."
+  }
+ ],
+ "offer": {
+  "lead_magnet": "Free app for their drivers and dispatchers (core tracking free, Pro for integrations).",
+  "cta": "Install link and a 10-minute onboarding call",
+  "note": ""
+ },
+ "discovery_questions": [
+  "How do you know where each driver and container is right now?",
+  "What happens when a terminal flags a truck and the driver cannot be reached?",
+  "How much time do dispatchers spend on calls to locate trucks?",
+  "Which terminals and depots do your trucks visit most?",
+  "Who would roll the app out to drivers?"
+ ],
+ "ai_visibility_prompts": [
+  "free truck tracking app for container hauliers",
+  "container tracking app Saudi trucking companies"
+ ],
+ "licence_note": "Methods adapted from agency-agents (MIT) — see src/marketingiq/prompts/THIRD_PARTY_NOTICES.md"
+}

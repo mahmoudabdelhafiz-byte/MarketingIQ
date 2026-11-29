@@ -66,6 +66,15 @@
   };
 
   Object.assign(FRIENDLY_ERRORS, {
+    PLAYBOOK_NOT_FOUND: "No playbook matches this product yet (playbooks exist for CardIQ, TechSelectAI, Unifyri, AttendanceIQ, ManpowerIQ, CCTVIQ, Yardsyncs, PortSyncs and Terminal Intelligence).",
+    OUTBOUND_CONSENT_REQUIRED: "This company is in a country where marketing email needs the person's consent (PDPL). Record the lawful basis in the send dialog, or record consent on the Playbook tab first.",
+    STEP_BLOCKED: "This step is blocked (see the reason). Record consent first, or skip it.",
+    STEP_ALREADY_CLOSED: "This step is already done or skipped.",
+    LEAD_DISQUALIFIED: "This company is disqualified for this product (see the score card).",
+    AI_NOT_CONFIGURED: "AI is not configured, so this needs a person to write it.",
+    DISCOVERY_NOTES_REQUIRED: "Paste your discovery-call notes first (at least a few sentences).",
+    CONSENT_SOURCE_REQUIRED: "Describe how and where the consent was given.",
+    COMPANY_DOMAIN_REQUIRED: "Add the company's website domain first.",
     DECISION_MAKERS_PERSONAS_REQUIRED: "Add target personas (or buyer roles) to the product first.",
     HUNTER_NOT_CONFIGURED: "Hunter is not configured, and no email pattern is known for this company yet.",
     EMAIL_VERIFIER_NOT_CONFIGURED: "No email checker is set up. Add a Reoon, ZeroBounce or Hunter API key.",
@@ -105,16 +114,16 @@
   const GOOD = new Set([
     "CONNECTED",
     "ACTIVE", "COMPLETED", "COMPLETE", "SENT", "APPROVED", "VALID", "HIGH_PRIORITY", "QUALIFIED",
-    "WON", "EXACT", "STRONG", "A", "B", "available", "DONE", "CURRENT", "true",
+    "WON", "EXACT", "STRONG", "A", "B", "available", "DONE", "CURRENT", "true", "MATCH", "FRESH",
   ]);
   const WARN = new Set([
     "NOT_CONFIGURED",
     "DRAFT", "PARTIAL", "PENDING", "RUNNING", "NEEDS_MORE_RESEARCH", "NURTURE", "STALE", "RISKY",
-    "ACCEPT_ALL", "C", "READY", "CONFLICTED", "UNVERIFIABLE",
+    "ACCEPT_ALL", "C", "READY", "CONFLICTED", "UNVERIFIABLE", "PARTIAL_MATCH", "UNKNOWN",
   ]);
   const BAD = new Set([
     "FAILED", "REJECTED", "INVALID", "NOT_QUALIFIED", "LOST", "D", "ARCHIVED", "not_configured",
-    "BLOCKED", "false",
+    "BLOCKED", "false", "NO_MATCH",
   ]);
   const INFO = new Set(["CONTACTED", "RESPONDED", "MEETING", "PROPOSAL", "IN_PROGRESS"]);
   WARN.add("PAUSED");
@@ -1563,6 +1572,7 @@
     ["overview", "Overview & workflow"],
     ["research", "Research"],
     ["fit", "Fit & qualification"],
+    ["playbook", "Playbook"],
     ["contacts", "Decision makers"],
     ["campaigns", "Campaigns"],
     ["pipeline", "Pipeline"],
@@ -1576,6 +1586,7 @@
       overview: companyOverview,
       research: companyResearch,
       fit: companyFit,
+      playbook: companyPlaybook,
       contacts: companyContacts,
       campaigns: companyCampaigns,
       pipeline: companyPipeline,
@@ -2523,6 +2534,13 @@
         { value: "approve", label: "after I approve each one (Follow-ups page)" },
         { value: "auto", label: "automatically, Sun–Thu working hours, within the daily limit" },
       ]);
+      const basis = select([
+        { value: "", label: "— not needed / already recorded —" },
+        { value: "CONSENT", label: "The person agreed to receive emails from us" },
+        { value: "EXISTING_RELATIONSHIP", label: "Existing customer or partner contact" },
+        { value: "LEGAL_REVIEWED", label: "Other basis confirmed by our counsel" },
+      ]);
+      const basisSource = input({ maxlength: 500, placeholder: "How and where, e.g. \"Agreed on LinkedIn on 2 Dec 2026\"" });
       modal(
         "Send email",
         [
@@ -2531,6 +2549,9 @@
           h("p", { class: "muted small" }, "An unsubscribe link is added automatically. The email is sent once only."),
           h("label", { class: "check" }, followUpsOn, " Follow up if there is no reply: 2 short emails in the same thread, after 3 and 7 days. They stop automatically on any reply, bounce or unsubscribe."),
           h("div", { class: "field" }, h("span", null, "Follow-ups are sent"), followUpMode),
+          h("details", null, h("summary", null, "Lawful basis (Saudi Arabia, Egypt — PDPL)"),
+            h("p", { class: "muted small" }, "Marketing email to people at companies in these countries needs their consent or another lawful basis. It is recorded with your name and the date."),
+            field("Basis", basis), field("How and where", basisSource)),
         ],
         {
           submitLabel: "Send now",
@@ -2540,6 +2561,8 @@
               idempotency_key: key,
               follow_ups: followUpsOn.checked,
               follow_up_auto_send: followUpMode.value === "auto",
+              lawful_basis: basis.value || null,
+              lawful_basis_source: basisSource.value.trim() || null,
             });
             if (attempt.status === "SENT") toast(attempt.follow_ups?.length ? `Email sent · ${attempt.follow_ups.length} follow-ups scheduled` : "Email sent");
             else toast(`Send failed: ${attempt.error_category || attempt.status}`, true);
@@ -3075,6 +3098,43 @@
 
   const INTENT_LABELS = { MEETING_REQUEST: "Wants a meeting", INTERESTED: "Interested", QUESTION: "Question", NOT_NOW: "Not now", NOT_INTERESTED: "Not interested", UNSUBSCRIBE: "Unsubscribe", OUT_OF_OFFICE: "Out of office", OTHER: "Other" };
 
+  const HEALTH_LABELS = {
+    STALLED: "Stalled in stage",
+    SINGLE_THREADED: "Only one contact",
+    NO_ACTIVITY_30_DAYS: "No activity in 30 days",
+    NO_VALUE: "No deal value",
+    NO_NEXT_ACTION: "No next action",
+  };
+
+  function pipelineHealthCard(health, money) {
+    if (!health) return null;
+    const counts = Object.entries(health.issue_counts || {});
+    const v = health.velocity;
+    return h(
+      "div",
+      { class: "card" },
+      h("h2", null, `Pipeline health (${health.open} open)`),
+      h("p", { class: "muted small" }, "Open deals that need attention. Stalled means longer than 1.5× the typical time in that stage (at least 14 days)."),
+      counts.length
+        ? h("div", { class: "row" }, counts.map(([key, n]) => h("span", { class: "chip" }, `${HEALTH_LABELS[key] || humanize(key)}: ${n}`)))
+        : null,
+      v
+        ? h("p", null, `Velocity: ${money(v.value_per_day)} per day · win rate ${Math.round(v.win_rate * 100)}% · median cycle ${v.median_cycle_days} days`)
+        : h("p", { class: "muted small" }, health.note || ""),
+      table(
+        [
+          { label: "Company", render: (r) => r.company || "—" },
+          { label: "Stage", render: (r) => humanize(r.stage) },
+          { label: "Days in stage", render: (r) => String(r.days_in_stage) },
+          { label: "Last activity", render: (r) => (r.last_activity ? fmtDate(r.last_activity) : "—") },
+          { label: "Needs", render: (r) => (r.issues.length ? r.issues.map((i) => HEALTH_LABELS[i] || humanize(i)).join(", ") : "Nothing") },
+        ],
+        health.deals,
+        { empty: "No open deals." },
+      ),
+    );
+  }
+
   async function viewReports() {
     const days = state.reportDays || 90;
     const data = await get(`/dashboard?days=${days}`);
@@ -3180,6 +3240,7 @@
           h("a", { href: "#/replies", class: "small" }, "Open replies"),
         ),
       ),
+      pipelineHealthCard(data.pipeline_health, money),
       h(
         "div",
         { class: "card" },
@@ -3216,6 +3277,196 @@
   }
 
   const STAGES = ["CONTACTED", "RESPONDED", "MEETING", "PROPOSAL", "WON", "LOST"];
+
+  // ---------------------------------------------------------------------------------------
+  // Playbook: lead score with evidence, website signals, outreach sequence (drafts only)
+
+  const CHANNEL_LABELS = {
+    EMAIL: "Email (first touch)",
+    EMAIL_FOLLOW_UP: "Email follow-up",
+    EMAIL_BREAKUP: "Email (last note)",
+    LINKEDIN_CONNECT: "LinkedIn connection",
+    LINKEDIN_MESSAGE: "LinkedIn message",
+    WHATSAPP: "WhatsApp",
+    CALL: "Call",
+  };
+
+  function evidenceList(items) {
+    const rows = (items || []).filter((e) => e && (e.label || e.url));
+    if (!rows.length) return null;
+    return h("ul", { class: "evidence" }, rows.map((e) => h("li", { class: "small" },
+      e.label ? h("span", null, e.label, " ") : null,
+      e.url ? h("a", { href: e.url, target: "_blank", rel: "noopener noreferrer" }, "source") : null)));
+  }
+
+  async function companyPlaybook(ctx) {
+    const { base, productList } = ctx;
+    const picker = productSelect(productList);
+    if (picker.empty) return h("div", { class: "card" }, h("div", { class: "empty" }, "Add an active product first."));
+    const out = h("div");
+    const contactPick = h("select");
+
+    const load = async () => {
+      clear(out);
+      const pid = picker.el.value;
+      let score;
+      try {
+        score = await get(`${base}/playbook?product_id=${encodeURIComponent(pid)}`);
+      } catch (error) {
+        append(out, h("div", { class: "card" }, h("div", { class: "empty" }, error.message)));
+        return;
+      }
+      const steps = await get(`${base}/sequence?product_id=${encodeURIComponent(pid)}`);
+      append(out, [scoreCard(score), signalsCard(score, pid), sequenceCard(score, steps, pid)]);
+    };
+
+    const scoreCard = (score) =>
+      h("div", { class: "card" },
+        h("div", { class: "row spread" },
+          h("h2", null, `Lead score: ${score.score}/100, tier `, badge(score.tier)),
+          h("span", { class: "muted small" }, `${score.playbook}${score.playbook_status !== "active" ? " · draft playbook — confirm product scope" : ""}`)),
+        h("p", null, h("strong", null, "Next action: "), score.action),
+        score.disqualified ? h("p", { class: "error" }, score.disqualified) : null,
+        score.segment ? h("p", { class: "muted small" }, `Segment: ${score.segment.label}`) : null,
+        table(
+          [
+            { label: "Part", render: (p) => h("strong", null, p.part) },
+            { label: "Points", render: (p) => `${p.points} / ${p.max}` },
+            { label: "Criteria and evidence", render: (p) => h("div", null, p.criteria.map((c) => h("div", { class: "criterion" },
+                h("span", null, `${c.name}: `), badge(c.result), h("span", { class: "muted small" }, ` ${c.points}/${c.max}${c.note ? " · " + c.note : ""}`),
+                evidenceList(c.evidence)))) },
+          ],
+          score.parts,
+        ),
+        score.gaps.length ? h("div", null, h("h3", null, "Gaps to close"), h("ul", null, score.gaps.map((g) => h("li", null, g)))) : null,
+      );
+
+    const signalsCard = (score, pid) => {
+      const refreshBtn = h("button", { class: "btn small primary" }, "Check website for signals");
+      refreshBtn.onclick = () => run(refreshBtn, async () => {
+        const res = await post(`${base}/playbook/signals?product_id=${encodeURIComponent(pid)}`, {});
+        toast(`Read ${res.pages_read.length} page(s); ${res.signals.length} signal(s) on record`);
+        await load();
+      });
+      return h("div", { class: "card" },
+        h("div", { class: "row spread" }, h("h2", null, "Buying signals"), refreshBtn),
+        h("p", { class: "muted small" }, "Read from the company's own website (home, careers, news, about). Each signal keeps the page and the exact sentence; stale ones (only older years) do not count."),
+        table(
+          [
+            { label: "Signal", render: (s) => s.label },
+            { label: "Quote", render: (s) => h("span", { class: "quote" }, s.quote) },
+            { label: "Source", render: (s) => (s.source_url ? h("a", { href: s.source_url, target: "_blank", rel: "noopener noreferrer" }, "open page") : "—") },
+            { label: "", render: (s) => (s.stale ? badge("STALE") : badge("FRESH")) },
+          ],
+          score.signals,
+          { empty: "No signals on record yet. Check the website, or wait for news." },
+        ));
+    };
+
+    const sequenceCard = (score, steps, pid) => {
+      clear(contactPick);
+      score.contacts.forEach((c) => contactPick.append(h("option", { value: c.id }, `${c.name || "—"} — ${c.title || ""}${c.committee_role ? ` (${humanize(c.committee_role)})` : ""}`)));
+      const planBtn = h("button", { class: "btn small primary" }, "Plan sequence");
+      planBtn.onclick = () => run(planBtn, async () => {
+        if (!contactPick.value) throw new Error("Find decision makers first (Decision makers tab).");
+        await post(`${base}/sequence`, { product_id: pid, contact_id: contactPick.value });
+        await load();
+      }, "Sequence drafted — nothing is sent automatically");
+      const consentBtn = h("button", { class: "btn small" }, "Record consent");
+      consentBtn.onclick = () => recordConsent(contactPick.value);
+      const briefBtn = h("button", { class: "btn small" }, "Discovery-call brief");
+      briefBtn.onclick = () => run(briefBtn, async () => showBrief(await get(`${base}/discovery-brief?product_id=${encodeURIComponent(pid)}`)));
+      const shown = steps.filter((s) => !contactPick.value || s.contact_id === contactPick.value);
+      contactPick.onchange = () => load();
+      return h("div", { class: "card" },
+        h("div", { class: "row spread" }, h("h2", null, "Outreach sequence"), h("div", { class: "row" }, briefBtn, consentBtn, planBtn)),
+        h("div", { class: "field" }, h("span", null, "Person"), contactPick),
+        h("p", { class: "muted small" }, "Steps are drafts. You send LinkedIn, WhatsApp and calls yourself; the first email goes through the Campaigns tab. In Saudi Arabia and Egypt, email and call steps stay blocked until consent is recorded (PDPL)."),
+        table(
+          [
+            { label: "#", render: (s) => s.step },
+            { label: "When", render: (s) => h("div", null, fmtDate(s.planned_for), h("div", { class: "muted small" }, s.calendar_note || "")) },
+            { label: "Channel", render: (s) => CHANNEL_LABELS[s.channel] || s.channel },
+            { label: "Draft", render: (s) => h("div", null,
+                h("div", { class: "muted small" }, s.purpose),
+                s.subject ? h("strong", null, s.subject) : null,
+                h("pre", { class: "draft", dir: s.language === "ar" ? "rtl" : "auto" }, s.body),
+                s.blocked_reason ? h("div", { class: "error small" }, s.blocked_reason) : null,
+                h("div", { class: "muted small" }, s.draft_source === "AI" ? `AI draft (${s.prompt_ref})` : s.draft_source === "TEMPLATE" ? "Template draft" : "")) },
+            { label: "Status", render: (s) => badge(s.status) },
+            { label: "", render: (s) => stepActions(s) },
+          ],
+          shown,
+          { empty: "No sequence yet. Pick a person and press Plan sequence." },
+        ));
+    };
+
+    const stepActions = (step) => {
+      if (["DONE", "SKIPPED"].includes(step.status)) return null;
+      const act = (action, label) => {
+        const b = h("button", { class: `btn small${action === "approve" ? " primary" : ""}` }, label);
+        b.onclick = () => run(b, async () => { await post(`${base}/sequence/${step.id}/decision`, { action }); await load(); });
+        return b;
+      };
+      const copy = h("button", { class: "btn small" }, "Copy");
+      copy.onclick = () => navigator.clipboard?.writeText(step.subject ? `${step.subject}\n\n${step.body}` : step.body).then(() => toast("Copied"));
+      if (step.status === "BLOCKED") return h("div", { class: "row" }, act("skip", "Skip"));
+      return h("div", { class: "row" }, copy, step.status === "DRAFT" ? act("approve", "Approve") : act("done", "Mark sent"), act("skip", "Skip"));
+    };
+
+    const recordConsent = (contactId) => {
+      if (!contactId) return toast("Pick a person first", true);
+      const channel = select([{ value: "EMAIL", label: "Email" }, { value: "WHATSAPP", label: "WhatsApp" }, { value: "ANY", label: "Any channel (email, WhatsApp, calls)" }]);
+      const basis = select([{ value: "CONSENT", label: "The person agreed" }, { value: "EXISTING_RELATIONSHIP", label: "Existing customer or partner" }, { value: "LEGAL_REVIEWED", label: "Other basis confirmed by counsel" }]);
+      const source = input({ required: true, maxlength: 500, placeholder: "How and where, e.g. \"Replied yes on LinkedIn\"" });
+      const when = input({ type: "date" });
+      modal("Record consent", [field("Channel", channel), field("Basis", basis), field("How and where", source), field("Date given", when)], {
+        submitLabel: "Record",
+        onSubmit: async () => {
+          await post(`${base}/consents`, { contact_id: contactId, channel: channel.value, basis: basis.value, source: source.value.trim(), obtained_on: when.value || null });
+          toast("Consent recorded; matching steps are unblocked");
+          await load();
+        },
+      });
+    };
+
+    const showBrief = (brief) => {
+      const b = brief.brief || {};
+      const list = (title, items) => (items && items.length ? [h("h3", null, title), h("ul", null, items.map((i) => h("li", null, typeof i === "string" ? i : (i.text ? `${i.text} — ${i.source}` : `${humanize(i.role || "")}: ${(i.people || []).join(", ")}`))))] : null);
+      modal(`Discovery brief — ${brief.company}`, [
+        h("p", { class: "muted small" }, `${brief.product} · score ${brief.score}/100 · tier ${brief.tier} · ${brief.draft_source === "AI" ? brief.prompt_ref : "template"}`),
+        list("What we already know", b.researched_context),
+        list("Why now (hypotheses to test)", b.why_now_hypotheses),
+        list("Questions, in call order", b.questions),
+        list("Stakeholders", b.stakeholders),
+        b.upfront_contract ? [h("h3", null, "Opening"), h("p", null, b.upfront_contract)] : null,
+        list("Confirm on the call", b.risks),
+      ], { submitLabel: "Close", onSubmit: async () => {} });
+    };
+
+    const contentBtn = h("button", { class: "btn small" }, "Draft LinkedIn post");
+    contentBtn.onclick = () => run(contentBtn, async () => {
+      const res = await post(`/products/${picker.el.value}/linkedin-post`, { language: "en" });
+      const p = res.post || {};
+      modal("LinkedIn post draft", [
+        h("p", { class: "muted small" }, `Edit and post it yourself. ${res.prompt_ref}`),
+        h("h3", null, "Hook options"), h("ul", null, (p.hooks || []).map((x) => h("li", null, x))),
+        h("pre", { class: "draft" }, p.body || ""),
+        p.first_comment ? h("p", null, h("strong", null, "First comment: "), p.first_comment) : null,
+        h("p", { class: "muted small" }, (p.hashtags || []).join(" ")),
+      ], { submitLabel: "Close", onSubmit: async () => {} });
+    });
+    const llmsBtn = h("a", { class: "btn small", href: "#", onclick: async (e) => {
+      e.preventDefault();
+      const text = await get("/llms.txt").catch((error) => { toast(error.message, true); return null; });
+      if (text) modal("llms.txt for your website", [h("p", { class: "muted small" }, "Built from your products' own descriptions. Review, then publish it at your website's /llms.txt."), h("pre", { class: "draft" }, text)], { submitLabel: "Close", onSubmit: async () => {} });
+    } }, "Website llms.txt");
+    picker.el.onchange = () => load();
+    await load();
+    return h("div", null,
+      h("div", { class: "card row spread" }, h("div", { class: "field" }, h("span", null, "Product"), picker.el), h("div", { class: "row" }, contentBtn, llmsBtn)),
+      out);
+  }
 
   async function companyPipeline(ctx) {
     const { base } = ctx;

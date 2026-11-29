@@ -1,0 +1,386 @@
+{
+ "version": 1,
+ "note": "Patterns are matched against text of pages on the company's own website (and pages it links to on the same site). A match is stored with the page URL and the quoted sentence; a person reviews it. Arabic patterns are matched after Arabic normalisation (alef/ya/ta marbuta forms).",
+ "signals": {
+  "tender_rfp": {
+   "label": "Tender or request for proposals",
+   "page_hints": [
+    "tender",
+    "procurement",
+    "news",
+    "مناقص",
+    "منافس"
+   ],
+   "en": [
+    "\\b(tender|rfp|request for (proposals?|quotations?)|invitation to bid|expression of interest)\\b"
+   ],
+   "ar": [
+    "مناقصة",
+    "منافسة عامة",
+    "طلب عروض",
+    "كراسة الشروط"
+   ]
+  },
+  "vendor_selection": {
+   "label": "Evaluating or selecting a system/vendor",
+   "page_hints": [
+    "news",
+    "careers",
+    "jobs"
+   ],
+   "en": [
+    "\\b(evaluat|select)(ing|ion of) (a |an |the )?(new )?(software|system|platform|erp|crm|vendor|solution)\\b",
+    "\\bsoftware (selection|procurement)\\b"
+   ],
+   "ar": [
+    "اختيار نظام",
+    "تقييم الانظمة",
+    "اختيار مزود",
+    "طرح منافسة لتوريد"
+   ]
+  },
+  "new_branch_expansion": {
+   "label": "New branch, site or expansion",
+   "page_hints": [
+    "news",
+    "media",
+    "press",
+    "اخبار",
+    "المركز الاعلامي"
+   ],
+   "en": [
+    "\\b(open(s|ed|ing)?|launch(es|ed|ing)?|inaugurat(es|ed|ing)) (a |its |our )?(new )?(branch|office|site|facility|warehouse|terminal|hub|headquarters)\\b",
+    "\\bexpan(d|ds|ded|sion) (in)?to\\b"
+   ],
+   "ar": [
+    "افتتاح فرع",
+    "فرع جديد",
+    "افتتاح مقر",
+    "مقر جديد",
+    "توسعة",
+    "التوسع في"
+   ]
+  },
+  "leadership_change": {
+   "label": "New leader in a buying function",
+   "page_hints": [
+    "news",
+    "media",
+    "press",
+    "about",
+    "leadership"
+   ],
+   "en": [
+    "\\b(appoints?|appointed|appointment of|names|named|welcomes?) (\\w+ ){0,4}(as )?(the )?(new )?(ceo|chief executive|general manager|managing director|chro|cio|cto|coo|chief (human resources|information|technology|operating|digital) officer)\\b"
+   ],
+   "ar": [
+    "تعيين .{0,40}(رئيسا تنفيذيا|مديرا عاما|الرئيس التنفيذي)",
+    "الرئيس التنفيذي الجديد",
+    "المدير العام الجديد"
+   ]
+  },
+  "digital_transformation": {
+   "label": "Digital transformation or automation initiative",
+   "page_hints": [
+    "news",
+    "about",
+    "home",
+    "vision"
+   ],
+   "en": [
+    "\\bdigital transformation\\b",
+    "\\b(automation|paperless|e-?services|smart (port|operations|workplace|terminal))\\b"
+   ],
+   "ar": [
+    "التحول الرقمي",
+    "الاتمتة",
+    "خدمات الكترونية",
+    "رقمنة",
+    "الميناء الذكي"
+   ]
+  },
+  "hiring_hr": {
+   "label": "Hiring in HR / talent",
+   "page_hints": [
+    "careers",
+    "jobs",
+    "وظائف",
+    "التوظيف"
+   ],
+   "en": [
+    "\\b(hr|human resources|talent acquisition|recruitment|people) (manager|specialist|director|officer|partner|lead|business partner)\\b"
+   ],
+   "ar": [
+    "موارد بشرية",
+    "اخصائي توظيف",
+    "استقطاب المواهب"
+   ]
+  },
+  "hiring_it": {
+   "label": "Hiring in IT / security / digital",
+   "page_hints": [
+    "careers",
+    "jobs",
+    "وظائف",
+    "التوظيف"
+   ],
+   "en": [
+    "\\b(it|information technology|cyber ?security|information security|digital|erp|software|systems) (manager|engineer|director|specialist|analyst|administrator|lead)\\b"
+   ],
+   "ar": [
+    "تقنية المعلومات",
+    "امن سيبراني",
+    "امن المعلومات",
+    "مهندس انظمة"
+   ]
+  },
+  "hiring_port_operations": {
+   "label": "Hiring terminal / yard / gate operations roles",
+   "page_hints": [
+    "careers",
+    "jobs",
+    "وظائف"
+   ],
+   "en": [
+    "\\b(terminal|yard|gate|berth|vessel|marine|port|planning|control tower) (planner|supervisor|manager|operator|controller|coordinator)\\b"
+   ],
+   "ar": [
+    "مخطط ساحة",
+    "مشرف بوابة",
+    "عمليات الميناء",
+    "تخطيط السفن",
+    "مشرف ساحة"
+   ]
+  },
+  "hiring_safety": {
+   "label": "Hiring HSE / safety roles",
+   "page_hints": [
+    "careers",
+    "jobs",
+    "وظائف"
+   ],
+   "en": [
+    "\\b(hse|qhse|health(,)? (and )?safety|safety) (officer|manager|engineer|supervisor|specialist|lead)\\b"
+   ],
+   "ar": [
+    "السلامة والصحة المهنية",
+    "مسؤول سلامة",
+    "مشرف سلامة",
+    "مهندس سلامة"
+   ]
+  },
+  "impersonation_warning": {
+   "label": "Public warning about fake accounts, offers or impersonation",
+   "page_hints": [
+    "news",
+    "home",
+    "media",
+    "contact",
+    "careers"
+   ],
+   "en": [
+    "\\b(beware|warning|alert|caution)\\b.{0,60}\\b(fake|fraud\\w*|scam\\w*|impersonat\\w*)\\b",
+    "\\bfake (accounts?|profiles?|messages|job offers|websites?|recruiters?)\\b",
+    "\\bfraudulent (messages|emails|offers|accounts|job)\\b"
+   ],
+   "ar": [
+    "انتحال",
+    "حسابات وهمية",
+    "رسائل احتيالية",
+    "عروض وهمية",
+    "عروض توظيف وهمية",
+    "احذر من"
+   ]
+  },
+  "compliance_security": {
+   "label": "Security / data-protection compliance focus",
+   "page_hints": [
+    "about",
+    "news",
+    "quality",
+    "compliance"
+   ],
+   "en": [
+    "\\biso ?/?(iec )?27001\\b",
+    "\\bsoc ?2\\b",
+    "\\b(nca|essential cybersecurity controls|ecc-?1)\\b",
+    "\\b(pdpl|data protection law)\\b"
+   ],
+   "ar": [
+    "الامن السيبراني",
+    "حماية البيانات الشخصية",
+    "الهيئة الوطنية للامن السيبراني",
+    "الضوابط الاساسية للامن السيبراني"
+   ]
+  },
+  "workforce_scale": {
+   "label": "Large or multi-site workforce",
+   "page_hints": [
+    "about",
+    "home",
+    "careers"
+   ],
+   "en": [
+    "\\b\\d{1,3}(,\\d{3})+\\+? (employees|workers|staff|professionals|workforce)\\b",
+    "\\b\\d{4,}\\+? (employees|workers|staff|professionals)\\b",
+    "\\b(field|on-?site|deployed) (staff|workforce|workers|employees)\\b",
+    "\\bworkforce of\\b"
+   ],
+   "ar": [
+    "قوة عاملة",
+    "عمالة ميدانية",
+    "مواقع متعددة"
+   ]
+  },
+  "attendance_operations": {
+   "label": "Attendance / shift / time-keeping operations mentioned",
+   "page_hints": [
+    "services",
+    "careers",
+    "about"
+   ],
+   "en": [
+    "\\b(time and attendance|attendance (system|tracking|management)|timesheets?|biometric (attendance|devices?)|shift (scheduling|rosters?|planning))\\b"
+   ],
+   "ar": [
+    "الحضور والانصراف",
+    "نظام الحضور",
+    "البصمة",
+    "جدولة الورديات"
+   ]
+  },
+  "manpower_services": {
+   "label": "Manpower supply / recruitment services business",
+   "page_hints": [
+    "services",
+    "home",
+    "about"
+   ],
+   "en": [
+    "\\b(manpower|labou?r) (supply|services|outsourcing|solutions)\\b",
+    "\\b(recruitment|staffing|outsourcing) (services|solutions|agency|company)\\b",
+    "\\bdomestic (workers|labou?r)\\b"
+   ],
+   "ar": [
+    "استقدام",
+    "تاجير العمالة",
+    "خدمات العمالة",
+    "عمالة منزلية",
+    "مساند"
+   ]
+  },
+  "projects_pmo": {
+   "label": "Project portfolio / PMO activity",
+   "page_hints": [
+    "about",
+    "careers",
+    "services",
+    "news"
+   ],
+   "en": [
+    "\\b(pmo|project management office|portfolio management|programme management|project (manager|coordinator|controller)s?)\\b"
+   ],
+   "ar": [
+    "مكتب ادارة المشاريع",
+    "ادارة المشاريع",
+    "مدير مشروع",
+    "منسق مشاريع"
+   ]
+  },
+  "capacity_growth": {
+   "label": "Terminal capacity or volume growth",
+   "page_hints": [
+    "news",
+    "media",
+    "press",
+    "about"
+   ],
+   "en": [
+    "\\b(record|increase[ds]?|growth|grew) (\\w+ ){0,3}(volumes?|throughput|teus?|capacity)\\b",
+    "\\b(capacity expansion|new (berth|quay|cranes?|terminal))\\b"
+   ],
+   "ar": [
+    "الطاقة الاستيعابية",
+    "رصيف جديد",
+    "رافعات جديدة",
+    "حجم المناولة",
+    "رقم قياسي"
+   ]
+  },
+  "truck_gate_congestion": {
+   "label": "Truck / gate congestion or appointment focus",
+   "page_hints": [
+    "news",
+    "services",
+    "customers",
+    "truck",
+    "gate"
+   ],
+   "en": [
+    "\\b(truck|gate|traffic) (congestion|queues?|waiting times?|turnaround|appointments?)\\b",
+    "\\b(vehicle|truck) (booking|appointment) system\\b"
+   ],
+   "ar": [
+    "ازدحام الشاحنات",
+    "مواعيد الشاحنات",
+    "حجز المواعيد",
+    "زمن انتظار الشاحنات"
+   ]
+  },
+  "safety_focus": {
+   "label": "Safety programme or incident focus",
+   "page_hints": [
+    "news",
+    "hse",
+    "sustainability",
+    "about"
+   ],
+   "en": [
+    "\\b(zero harm|safety (week|campaign|awards?|record|culture|first)|lost time injur\\w*|ppe compliance)\\b"
+   ],
+   "ar": [
+    "السلامة اولا",
+    "معدات الوقاية الشخصية",
+    "حوادث العمل",
+    "ثقافة السلامة"
+   ]
+  },
+  "haulage_depot_business": {
+   "label": "Trucking, depot or customs-clearance operations",
+   "page_hints": [
+    "services",
+    "home",
+    "about"
+   ],
+   "en": [
+    "\\b(trucking|haulage|transport(ation)?|land freight) (company|services|fleet)\\b",
+    "\\bfleet of \\d+\\b",
+    "\\b(container depot|empty depot|customs clearance)\\b"
+   ],
+   "ar": [
+    "شركة نقل",
+    "اسطول",
+    "ساحة حاويات",
+    "مستودع حاويات",
+    "تخليص جمركي"
+   ]
+  },
+  "events_exhibitions": {
+   "label": "Exhibiting or speaking at an industry event",
+   "page_hints": [
+    "news",
+    "media",
+    "events"
+   ],
+   "en": [
+    "\\b(exhibit(ing|or|s)?|booth|stand|participat(es|ed|ing)) (at|in) (\\w+ ){0,3}(gitex|leap|breakbulk|tpm|seatrade|intermodal|cityscape|exhibition|expo|summit|conference)\\b"
+   ],
+   "ar": [
+    "يشارك في معرض",
+    "مشاركة في معرض",
+    "جناح الشركة",
+    "المؤتمر"
+   ]
+  }
+ }
+}

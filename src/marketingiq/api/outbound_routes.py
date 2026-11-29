@@ -19,6 +19,11 @@ class OutboundSendRequest(BaseModel):
     idempotency_key: str = Field(min_length=8, max_length=100)
     follow_ups: bool = False
     follow_up_auto_send: bool = False
+    # Recorded when the recipient's country requires consent (CONSENT_REQUIRED_COUNTRIES).
+    lawful_basis: str | None = Field(
+        default=None, pattern="^(CONSENT|EXISTING_RELATIONSHIP|LEGAL_REVIEWED)$"
+    )
+    lawful_basis_source: str | None = Field(default=None, max_length=500)
 
 
 class FollowUpScheduleRequest(BaseModel):
@@ -90,6 +95,8 @@ def register_outbound_routes(
             draft_id,
             provider_key=body.provider,
             idempotency_key=body.idempotency_key,
+            lawful_basis=body.lawful_basis,
+            lawful_basis_source=body.lawful_basis_source,
         )
         output = _attempt_output(attempt)
         output["follow_ups"] = []

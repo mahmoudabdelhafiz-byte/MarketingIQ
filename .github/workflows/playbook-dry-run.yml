@@ -1,0 +1,57 @@
+# Temporary: dry run of the playbook steps on 5 public websites, for review before merging
+# feature/agency-playbooks. Remove this workflow before the branch is merged.
+# The report is encrypted to the reviewer's key, so scores and drafts are not public.
+name: Playbook dry run
+
+on:
+  push:
+    branches: ["feature/agency-playbooks"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -c constraints/dev.txt -e .
+      - name: Run (public websites only; no AI, no paid providers, nothing sent)
+        run: |
+          python scripts/playbook_dry_run.py report.md \
+            aramex.com=cardiq \
+            almarai.com=attendanceiq \
+            sabic.com=cctviq \
+            elsewedyelectric.com=unifyri \
+            stc.com.sa=cardiq > /dev/null
+      - name: Encrypt the report
+        run: |
+          cat > reviewer.pem <<'KEY'
+          -----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA0gJnwkAMevKJ05ccmAWl
+          XmS/gs8wfpM7NBAGVylxgdw0NlrPpgV/OukIq1qm8EDOREZ6Qbjioc/gLI4MfAli
+          7HNiY5SN2JzQU2AtAGUb0qkzjS4jK6fZZH+sAfqmU6giEmvuinCggfSd9GNRqG3G
+          uqqINQmsfRcYy2r02PxvwgFs91tQyqr6X+wVqzbJ2biQZspI6oBtEfJNOtnUob22
+          61QO0AyuMa95NUxYEs+c02k8qL3VdRnNCQS7kWqD3sr89RoGGqX+JmfKTkU/AG2m
+          xne5ac53kTHJXHQkXU5bsBgcI5I0D8L8giiFjMGjoFjPbxiy1EpDTBWOIn8CazGE
+          jbgrAVIfuE9bNDkE4Pcvm1CJrAO/hsD89DELdLD767fI/Z5zotki1klks/Op8UY7
+          9LFsG/pPlpqLASSdyHRpyVRAmR6GXJ9k/7DWe43rwJCH1d+F/ojPEUV6y6k1Wz7o
+          wcttC7lnNZo+KGBX3lVlRt64QOACo+aZyHRtdV/d8dOnAgMBAAE=
+          -----END PUBLIC KEY-----
+          KEY
+          openssl rand -out session.key 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in report.md -out report.md.enc -pass file:session.key
+          openssl pkeyutl -encrypt -pubin -inkey reviewer.pem -in session.key -out session.key.enc
+          rm -f report.md session.key
+      - uses: actions/upload-artifact@v4
+        with:
+          name: playbook-dry-run
+          path: |
+            report.md.enc
+            session.key.enc
+          retention-days: 7

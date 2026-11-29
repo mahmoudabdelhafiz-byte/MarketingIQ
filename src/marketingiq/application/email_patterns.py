@@ -1,7 +1,7 @@
 """Work out a company's email-address pattern from addresses already known for it.
 
-Example: k.alsakran@ and m.green@ at maharah.com both fit ``{f}.{last}``, so a third person,
-Wathiq Yassin, would be w.yassin@maharah.com. A predicted address is only a candidate: it must
+Example: k.alsaleh@ and m.green@ at alphaco.com both fit ``{f}.{last}``, so a third person,
+Walid Younis, would be w.younis@alphaco.com. A predicted address is only a candidate: it must
 be checked by a mailbox verifier and come back VALID before anything can be sent to it (see
 ``email_policy``). Addresses that came back INVALID never count as evidence.
 """

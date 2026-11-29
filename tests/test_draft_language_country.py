@@ -30,10 +30,10 @@ def test_country_code_from_fact_values(value, code):
 @pytest.mark.parametrize(
     ("url", "code"),
     [
-        ("https://maharah.sa/about", "SA"),
+        ("https://alphaco.sa/about", "SA"),
         ("https://www.example.com.sa", "SA"),
         ("tasc.ae", "AE"),
-        ("https://maharah.com", None),
+        ("https://alphaco.com", None),
         (None, None),
     ],
 )

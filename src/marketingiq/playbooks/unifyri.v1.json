@@ -1,0 +1,223 @@
+{
+ "key": "unifyri",
+ "version": 1,
+ "status": "active",
+ "product_names": [
+  "Unifyri"
+ ],
+ "summary": "Project management, tasks, ticketing and meetings in one system; AI meeting notes are converted into tasks.",
+ "icp": {
+  "countries": [
+   "EG",
+   "SA",
+   "AE"
+  ],
+  "employee_min": 50,
+  "employee_max": 5000,
+  "segments": [
+   {
+    "id": "project_driven",
+    "label": "Project-driven companies (contracting, engineering, IT services, consultancies)",
+    "keywords": [
+     "contracting",
+     "engineering",
+     "consult",
+     "it services",
+     "projects",
+     "مقاولات",
+     "هندسية",
+     "استشارات",
+     "مشاريع"
+    ],
+    "angle": "Decisions taken in meetings become tracked tasks automatically, so projects stop slipping between meetings.",
+    "angle_ar": "تتحول القرارات المتخذة في الاجتماعات إلى مهام متابَعة تلقائياً، فلا تضيع بين اجتماع وآخر."
+   },
+   {
+    "id": "service_desks",
+    "label": "Organisations running internal or customer service desks",
+    "keywords": [
+     "support",
+     "service desk",
+     "facility management",
+     "maintenance",
+     "صيانة",
+     "دعم فني",
+     "ادارة مرافق"
+    ],
+    "angle": "Tickets, tasks and the meetings about them live in one place.",
+    "angle_ar": "التذاكر والمهام والاجتماعات المتعلقة بها في مكان واحد."
+   }
+  ],
+  "committee": [
+   {
+    "role": "economic_buyer",
+    "titles": [
+     "CEO",
+     "Chief Executive",
+     "General Manager",
+     "Managing Director",
+     "Chairman",
+     "Owner",
+     "Founder",
+     "رئيس تنفيذي",
+     "مدير عام",
+     "عضو منتدب",
+     "رئيس مجلس الادارة"
+    ]
+   },
+   {
+    "role": "champion",
+    "titles": [
+     "PMO Director",
+     "Head of PMO",
+     "Programme Manager",
+     "Project Director",
+     "Operations Director",
+     "مدير مكتب ادارة المشاريع",
+     "مدير المشاريع",
+     "مدير العمليات"
+    ]
+   },
+   {
+    "role": "evaluator",
+    "titles": [
+     "CIO",
+     "IT Director",
+     "Head of IT",
+     "مدير تقنية المعلومات"
+    ]
+   }
+  ]
+ },
+ "signals": [
+  {
+   "id": "projects_pmo",
+   "tier": 1
+  },
+  {
+   "id": "new_branch_expansion",
+   "tier": 2
+  },
+  {
+   "id": "digital_transformation",
+   "tier": 2
+  },
+  {
+   "id": "hiring_it",
+   "tier": 3
+  },
+  {
+   "id": "leadership_change",
+   "tier": 2
+  }
+ ],
+ "scoring": {
+  "firmographic": {
+   "max": 35,
+   "segment_match": 15,
+   "country_match": 10,
+   "size_match": 10,
+   "size_min": 50,
+   "size_max": 5000
+  },
+  "signals": {
+   "max": 30,
+   "tier_points": {
+    "1": 15,
+    "2": 10,
+    "3": 5
+   },
+   "stale_after_days": 365
+  },
+  "stakeholders": {
+   "max": 20,
+   "economic_buyer": 8,
+   "champion_or_evaluator": 6,
+   "sendable_email": 6
+  },
+  "engagement": {
+   "max": 15,
+   "replied": 10,
+   "positive_reply": 15,
+   "meeting": 15
+  },
+  "bands": [
+   {
+    "min": 75,
+    "tier": "A",
+    "action": "Multi-thread: economic buyer + champion (and evaluator if found). Fully personalised sequence; seller reviews every step."
+   },
+   {
+    "min": 55,
+    "tier": "B",
+    "action": "Two contacts (buyer + one stakeholder). Signal-based opener, segment angle."
+   },
+   {
+    "min": 35,
+    "tier": "C",
+    "action": "One contact, light personalisation, or nurture with content until a signal appears."
+   },
+   {
+    "min": 0,
+    "tier": "D",
+    "action": "Do not contact yet. Close the listed data gaps or wait for a buying signal."
+   }
+  ],
+  "disqualifiers": [
+   "Company is an existing customer of this product (use account expansion instead)",
+   "Company or contact is on the do-not-contact list",
+   "Company is a direct competitor or a reseller of a competing product",
+   "Company outside the target countries with no stated presence in them"
+  ]
+ },
+ "sequence": [
+  {
+   "step": 1,
+   "day": 0,
+   "channel": "EMAIL",
+   "purpose": "First touch: their project/PMO signal and the meeting-to-task angle."
+  },
+  {
+   "step": 2,
+   "day": 2,
+   "channel": "LINKEDIN_CONNECT",
+   "purpose": "Connect, no pitch."
+  },
+  {
+   "step": 3,
+   "day": 6,
+   "channel": "EMAIL_FOLLOW_UP",
+   "purpose": "Use case: one weekly project meeting, notes turned into owners and due dates (as described in the knowledge base)."
+  },
+  {
+   "step": 4,
+   "day": 10,
+   "channel": "LINKEDIN_MESSAGE",
+   "purpose": "Ask one question about how they follow up meeting decisions today."
+  },
+  {
+   "step": 5,
+   "day": 17,
+   "channel": "EMAIL_BREAKUP",
+   "purpose": "Close the loop."
+  }
+ ],
+ "offer": {
+  "lead_magnet": "Free pilot workspace for one project team for a limited period (terms to be set by Barmageyat before use).",
+  "cta": "20-minute demo using one of their real meeting agendas",
+  "note": "Pilot terms must be approved by Barmageyat before they are offered."
+ },
+ "discovery_questions": [
+  "After a project meeting, how do decisions turn into tasks today?",
+  "Where do actions get lost — between meetings, tools or teams?",
+  "What does a slipped deadline cost on a typical project?",
+  "Which tools do you use now for tasks, tickets and meetings?",
+  "Who would need to agree to move a team onto one system?"
+ ],
+ "ai_visibility_prompts": [
+  "project management software with AI meeting notes Arabic",
+  "best task and ticketing system for Saudi companies",
+  "tool to turn meeting notes into tasks"
+ ],
+ "licence_note": "Methods adapted from agency-agents (MIT) — see src/marketingiq/prompts/THIRD_PARTY_NOTICES.md"
+}

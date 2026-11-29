@@ -36,6 +36,11 @@ class CampaignAIRequest:
     grounding_facts: tuple[GroundingFact, ...]
     language: str = "en"
     language_name: str = "English"
+    # From the product playbook: fresh website signals (key "signal:<id>", value = quote),
+    # the ICP segment's angle and a calendar note (e.g. Ramadan). All optional.
+    buying_signals: tuple[GroundingFact, ...] = ()
+    segment_angle: str | None = None
+    calendar_note: str | None = None
 
 
 @dataclass(frozen=True)
