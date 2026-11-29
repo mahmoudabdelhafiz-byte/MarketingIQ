@@ -48,6 +48,9 @@ jobs:
           openssl enc -aes-256-cbc -pbkdf2 -salt -in report.md -out report.md.enc -pass file:session.key
           openssl pkeyutl -encrypt -pubin -inkey reviewer.pem -in session.key -out session.key.enc
           rm -f report.md session.key
+          # Encrypted copies in the log too (artifact downloads may be blocked for the reviewer).
+          echo "KEYENC:$(base64 -w0 session.key.enc)"
+          echo "REPORTENC:$(base64 -w0 report.md.enc)"
       - uses: actions/upload-artifact@v4
         with:
           name: playbook-dry-run
