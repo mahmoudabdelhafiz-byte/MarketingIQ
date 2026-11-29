@@ -62,6 +62,8 @@ def upgrade() -> None:
             sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
             sa.Column("decided_by_user_id", sa.String(36), sa.ForeignKey("users.id")),
             sa.Column("decided_at", sa.DateTime(timezone=True)),
+            mysql_charset="utf8mb4",
+            mysql_collate="utf8mb4_unicode_ci",
         )
         op.create_index(
             "ix_outreach_sequence_steps_organization_id",
@@ -100,6 +102,8 @@ def upgrade() -> None:
             sa.Column("recorded_at", sa.DateTime(timezone=True), nullable=False),
             sa.Column("withdrawn_at", sa.DateTime(timezone=True)),
             sa.Column("withdrawn_reason", sa.String(255)),
+            mysql_charset="utf8mb4",
+            mysql_collate="utf8mb4_unicode_ci",
         )
         op.create_index(
             "ix_contact_consents_organization_id", "contact_consents", ["organization_id"]
