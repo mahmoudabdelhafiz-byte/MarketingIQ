@@ -309,3 +309,23 @@ def test_small_budget_still_buys_the_company_lookup(session, no_research):
     assert no_research[0]["step"] == "RESEARCH_PUBLIC"
     assert no_research[1]["allow_provider_credits"] is False
     assert "Paid people search skipped" in run.items[0]["note"]
+
+
+def test_uae_drafts_in_english_and_can_be_rewritten(session, no_research):
+    from marketingiq.application.campaign_agent import draft_language_for
+
+    assert draft_language_for("AE") == "en" and draft_language_for("SA") == "ar"
+    seeded = seed(session)
+    svc = agent(session, seeded)
+    run = svc.start("Contact 1 company for CardIQ", credit_budget=0)
+    queue_seeded(run, seeded)
+    svc.advance(run.id)
+    svc.advance(run.id)
+    item = run.items[0]
+    assert item["language"] == "en" and item["draft_source"] == "AI"
+    first = item["draft_id"]
+    svc.redraft(run.id, seeded["relationship"].id, "ar")
+    item = run.items[0]
+    assert item["draft_id"] != first and item["language"] == "ar"
+    assert item["draft_source"] == "TEMPLATE"  # the fake AI writes English only
+    assert "not usable" in item["draft_note"]

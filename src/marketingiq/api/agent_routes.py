@@ -37,6 +37,10 @@ class ApproveRequest(BaseModel):
     lawful_basis_source: str | None = Field(default=None, max_length=500)
 
 
+class RedraftRequest(BaseModel):
+    language: Literal["en", "ar"]
+
+
 class RejectRequest(BaseModel):
     reason: str | None = Field(default=None, max_length=500)
 
@@ -146,6 +150,10 @@ def register_agent_routes(
         )
         sends = svc.process_due_sends()
         return run_output(svc.get(run_id)) | {"sends": sends}
+
+    @app.post(base + "/runs/{run_id}/items/{relationship_id}/redraft")
+    def redraft(run_id: str, relationship_id: str, body: RedraftRequest, svc: Agent):
+        return run_output(svc.redraft(run_id, relationship_id, body.language))
 
     @app.post(base + "/runs/{run_id}/items/{relationship_id}/reject")
     def reject(run_id: str, relationship_id: str, body: RejectRequest, svc: Agent):
