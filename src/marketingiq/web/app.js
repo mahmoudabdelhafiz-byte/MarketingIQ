@@ -3777,7 +3777,7 @@
         pageHead(data.instruction, `${AGENT_RUN_LABELS[data.status] || data.status} · ${data.credits_used} of ${data.credit_budget} paid credits used`,
           ["RUNNING", "WAITING_APPROVAL"].includes(data.status) ? [cancelBtn] : null,
           [h("a", { href: "#/agent" }, "Campaign agent")]),
-        working ? h("div", { class: "card" }, h("p", null, "The agent is working. Keep this page open, or come back later; it continues in the background when the hosting schedule is set up.")) : null,
+        working ? workingCard() : null,
         data.error ? h("div", { class: "card error" }, data.error) : null,
         ...data.items.filter((i) => i.status === "DRAFT_READY").map(approvalCard),
         h("div", { class: "card" },
@@ -3799,6 +3799,23 @@
           h("ul", { class: "agent-log" }, data.events.map((e) => h("li", null, h("span", { class: "muted small" }, fmtDate(e.at), " "), e.text))),
         ),
       ]);
+    };
+
+    const workingCard = () => {
+      const next = data.items.find((i) => i.status === "QUEUED" || i.status === "RESEARCHED");
+      const step = !next
+        ? "Searching the web for companies that match the profile…"
+        : next.status === "QUEUED"
+          ? `Researching ${next.company}: website, fit, decision makers and email checks…`
+          : `Checking buying signals and writing the email for ${next.company}…`;
+      const ready = data.items.filter((i) => ["DRAFT_READY", "APPROVED", "SENT"].includes(i.status)).length;
+      return h("div", { class: "card agent-working", role: "status", "aria-live": "polite" },
+        h("span", { class: "agent-spinner", "aria-hidden": "true" }),
+        h("div", null,
+          h("strong", null, step),
+          h("div", { class: "muted small" }, `${ready} of ${data.target_count} email(s) ready so far. Each company takes about 1–3 minutes. You can leave this page; the agent keeps working.`),
+        ),
+      );
     };
 
     const cancelSendBtn = (item) => {
