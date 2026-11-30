@@ -273,13 +273,17 @@ class CampaignAgentService:
         if tenant is None:
             return self._fail(run, "The person who started this run can no longer run it.")
         self.tenant = tenant
+        self._current: str | None = None
         try:
-            self._advance(run)
-        except Exception as error:  # keep the run inspectable instead of a 500
-            self.session.rollback()
-            run = self.get(run_id, lock=True)
+            with self.session.begin_nested():
+                self._advance(run)
+        except Exception as error:  # the unit is undone; keep the run inspectable
+            self.session.refresh(run)
             code = getattr(error, "code", None) or type(error).__name__
-            return self._fail(run, f"Stopped: {code}")
+            item = next((i for i in run.items if i["relationship_id"] == self._current), None)
+            if item is None:  # discovery itself failed
+                return self._fail(run, f"Stopped: {code}")
+            self._skip(run, item, f"Error while working on it ({code}).")
         return run
 
     def _advance(self, run: AgentRun) -> None:
@@ -298,6 +302,7 @@ class CampaignAgentService:
                 )
                 return self._finish_work(run)
             return self._discover(run, product, playbook, run.target_count - done)
+        self._current = item["relationship_id"]
         if item["status"] == AgentItemStatus.QUEUED:
             return self._research(run, item, product)
         return self._draft(run, item, product, playbook)
@@ -400,8 +405,8 @@ class CampaignAgentService:
             status = qualification.status.value if qualification else "not qualified"
             return self._skip(run, item, f"Not a good fit for {product.name} ({status}).")
         signals: list[dict] = []
-        public = self.deps.provider_registry.get("PUBLIC_WEB")
         try:
+            public = self.deps.provider_registry.get("PUBLIC_WEB")
             signals = BuyingSignalService(self.session, self.tenant, public, self.now).refresh(
                 rel_id, product.id
             )["signals"]
