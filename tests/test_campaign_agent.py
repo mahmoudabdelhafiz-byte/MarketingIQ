@@ -23,7 +23,12 @@ from marketingiq.application.tenant import TenantContext
 from marketingiq.application.unsubscribe import UnsubscribeLinks
 from marketingiq.domain.agent import AgentRunStatus, ScheduledSend, ScheduledSendStatus
 from marketingiq.domain.decision_makers import ContactStatus
-from marketingiq.domain.models import CompanyIdentifier, MembershipRole, ProductStatus
+from marketingiq.domain.models import (
+    CompanyIdentifier,
+    MembershipRole,
+    OrganizationMembership,
+    ProductStatus,
+)
 
 NOW = datetime(2026, 11, 30, 5, 0, tzinfo=UTC)  # Monday 08:00 in Riyadh and Cairo, 09:00 Dubai
 LINKS = UnsubscribeLinks("a-secure-test-secret-that-is-long-enough", "https://miq.example.test")
@@ -67,6 +72,13 @@ def seed(session, *, country="AE"):
     product.name, product.slug, product.status = "CardIQ", "cardiq-test", ProductStatus.ACTIVE
     seeded["company"].country_code = country
     seeded["contact"].contact_status = ContactStatus.READY_FOR_DRAFT
+    session.add(
+        OrganizationMembership(
+            organization_id=seeded["organization"].id,
+            user_id=seeded["user"].id,
+            role=MembershipRole.ORGANIZATION_ADMIN,
+        )
+    )
     session.add(
         CompanyIdentifier(
             company_id=seeded["company"].id,
@@ -233,3 +245,12 @@ def test_product_must_be_known(session):
     seeded = seed(session)
     with pytest.raises(ConflictError, match="AGENT_PRODUCT_REQUIRED"):
         agent(session, seeded).start("Contact 5 companies", credit_budget=0)
+
+
+def test_run_stops_when_starter_has_no_membership(session):
+    seeded = seed(session)
+    svc = agent(session, seeded)
+    run = svc.start("Contact 1 company for CardIQ", credit_budget=0)
+    session.query(OrganizationMembership).delete()
+    svc.advance(run.id)
+    assert run.status == AgentRunStatus.FAILED and "no longer" in run.error

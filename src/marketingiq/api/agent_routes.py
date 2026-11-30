@@ -1,7 +1,5 @@
 """Campaign agent: start a run from an instruction, advance it, approve or reject drafts."""
 
-from __future__ import annotations
-
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
