@@ -590,8 +590,14 @@ class CampaignAgentService:
         ai = GroundedAICampaignService(
             self.session, self.tenant, self.deps.campaign_ai_provider_factory(), now=self.now
         )
+        qualification_id = item.get("qualification_id")
+        if not qualification_id:  # drafts made before this field existed
+            latest = self._latest_qualification(relationship_id, run.product_id)
+            if latest is None:
+                raise ConflictError("AGENT_ITEM_NOT_WAITING")
+            qualification_id = latest.id
         draft = ai.generate(
-            relationship_id, item["qualification_id"], item["contact_id"], language=language
+            relationship_id, qualification_id, item["contact_id"], language=language
         )
         drafts = CampaignDraftService(self.session, self.tenant, now=self.now)
         drafts.reject(relationship_id, item["draft_id"], "Replaced by a new draft in the agent")
