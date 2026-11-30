@@ -4,16 +4,19 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
-    <title>MarketingIQ</title>
+    <meta name="app-name" content="{{ app_name }}" />
+    <meta name="app-tagline" content="{{ app_tagline }}" />
+    <meta name="theme-color" content="#061d3d" />
+    <title>{{ app_name }}</title>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/static/app.css" />
     <script src="/static/app.js" defer></script>
   </head>
   <body>
     <div id="app" aria-live="polite">
-      <div class="boot">Loading MarketingIQ…</div>
+      <div class="boot">Loading {{ app_name }}…</div>
     </div>
     <div id="toasts" role="status" aria-live="polite"></div>
-    <noscript>MarketingIQ needs JavaScript enabled.</noscript>
+    <noscript>{{ app_name }} needs JavaScript enabled.</noscript>
   </body>
 </html>
