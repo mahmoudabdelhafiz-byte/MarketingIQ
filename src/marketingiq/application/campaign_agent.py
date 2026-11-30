@@ -68,6 +68,7 @@ from marketingiq.domain.models import (
     ProviderUsage,
     User,
 )
+from marketingiq.domain.providers import ProviderError
 
 MAX_TARGET = 10
 MAX_CREDIT_BUDGET = 100
@@ -279,7 +280,7 @@ class CampaignAgentService:
                 self._advance(run)
         except Exception as error:  # the unit is undone; keep the run inspectable
             self.session.refresh(run)
-            code = getattr(error, "code", None) or type(error).__name__
+            code = error_code(error)
             item = next((i for i in run.items if i["relationship_id"] == self._current), None)
             if item is None:  # discovery itself failed
                 return self._fail(run, f"Stopped: {code}")
@@ -337,8 +338,7 @@ class CampaignAgentService:
             keywords=keywords or suggested["keywords"],
             headcounts=suggested["headcounts"],
         )
-        source = self._discovery_source(service)
-        preview = service.preview(criteria, provider_key=source)
+        preview = self._preview(run, service, criteria)
         known = {i["domain"] for i in run.items}
         fresh = [
             c for c in preview["companies"] if not c["already_in_list"] and c["domain"] not in known
@@ -631,6 +631,24 @@ class CampaignAgentService:
         product = self._product(run.product_id)
         return playbook_for_product(product.name, product.slug), product
 
+    def _preview(self, run: AgentRun, service: CompanyDiscoveryService, criteria) -> dict:
+        """AI web search first; if it fails, the default source (Hunter Discover) instead."""
+
+        source = self._discovery_source(service)
+        try:
+            with self.session.begin_nested():
+                return service.preview(criteria, provider_key=source)
+        except ProviderError as error:
+            if source is None:
+                raise
+            reason = error_code(error)
+        self._event(
+            run,
+            "discover",
+            f"AI web search failed ({reason}); searching with Hunter Discover instead.",
+        )
+        return service.preview(criteria, provider_key=None)
+
     def _discovery_source(self, service: CompanyDiscoveryService) -> str | None:
         preferred = self.deps.preferred_discovery_source
         for source in service.sources():
@@ -769,6 +787,19 @@ class CampaignAgentService:
                 metadata_json=metadata,
             )
         )
+
+
+def error_code(error: Exception) -> str:
+    """The most specific short code an error carries (code, provider category, or class)."""
+
+    for attribute in ("code", "category"):
+        value = getattr(error, attribute, None)
+        if isinstance(value, str) and value:
+            return value
+    text = str(error).strip()
+    if text and len(text) <= 80:
+        return f"{type(error).__name__}: {text}"
+    return type(error).__name__
 
 
 def humanize_stop(reason: str | None) -> str:
