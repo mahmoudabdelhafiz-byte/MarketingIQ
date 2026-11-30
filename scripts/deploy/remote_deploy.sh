@@ -164,8 +164,29 @@ if ! healthy; then
   fail "The site is unhealthy after the restart and a migration ran ($REVISION_BEFORE -> $REVISION_AFTER); restore from $(basename "$DB_BACKUP") if needed"
 fi
 
+# The campaign agent's background job (advances agent runs, sends approved emails on time).
+# Added once; existing cron lines are left as they are.
+cron_note=""
+if command -v crontab >/dev/null 2>&1; then
+  mkdir -p "$HOME/logs"
+  agent_job="*/5 * * * * cd $APP_ROOT && . $APP_VENV && eval \"\$(python -m marketingiq.jobs.print_htaccess_env)\" && python -m marketingiq.jobs.run_campaign_agent >> $HOME/logs/miq-agent.log 2>&1"
+  current_cron=$(crontab -l 2>/dev/null || true)
+  if printf '%s\n' "$current_cron" | grep -q "marketingiq.jobs.run_campaign_agent"; then
+    cron_note="Campaign agent cron: already installed"
+  elif printf '%s\n%s\n' "$current_cron" "$agent_job" | sed '/^$/d' | crontab - 2>/dev/null; then
+    cron_note="Campaign agent cron: installed (every 5 minutes)"
+  else
+    cron_note="Campaign agent cron: could not be installed; add it in cPanel Cron Jobs"
+  fi
+  installed=$(crontab -l 2>/dev/null | grep -o "marketingiq.jobs.run_[a-z_]*" | sed 's/marketingiq.jobs.//' | sort -u | tr '\n' ' ')
+  cron_note="$cron_note; jobs scheduled: ${installed:-none}"
+else
+  cron_note="Campaign agent cron: crontab not available; add it in cPanel Cron Jobs"
+fi
+
 details=("Deployed ${TARGET:0:7} ($MODE)" "Database backup: $(basename "$DB_BACKUP")")
 [ -n "$PREVIOUS" ] && details+=("Previous commit: ${PREVIOUS:0:7}")
 [ -n "$SNAPSHOT" ] && details+=("App snapshot: $(basename "$SNAPSHOT")")
 [ "$REVISION_BEFORE" = "$REVISION_AFTER" ] || details+=("Migrated: $REVISION_BEFORE -> $REVISION_AFTER")
+details+=("$cron_note")
 annotate notice "Deploy" "${details[@]}"
