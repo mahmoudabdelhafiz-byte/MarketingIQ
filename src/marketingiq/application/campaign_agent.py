@@ -55,6 +55,7 @@ from marketingiq.domain.agent import (
     ScheduledSend,
     ScheduledSendStatus,
 )
+from marketingiq.domain.campaign_ai import CampaignAIGenerationAttempt
 from marketingiq.domain.decision_makers import ContactStatus, ReviewStatus
 from marketingiq.domain.models import (
     AuditLog,
@@ -443,10 +444,12 @@ class CampaignAgentService:
             self.session, self.tenant, self.deps.campaign_ai_provider_factory(), now=self.now
         )
         draft, contact, last_error = None, None, None
+        country = score.get("country")
+        language = draft_language_for(country)
         for candidate in contacts[:3]:
             try:
                 with self.session.begin_nested():
-                    draft = ai.generate(rel_id, qualification.id, candidate.id)
+                    draft = ai.generate(rel_id, qualification.id, candidate.id, language=language)
                 contact = candidate
                 break
             except ConflictError as error:
@@ -456,7 +459,6 @@ class CampaignAgentService:
         state = CampaignDraftService(self.session, self.tenant, now=self.now).effective_state_for(
             draft
         )
-        country = score.get("country")
         self._update_item(
             run,
             rel_id,
@@ -470,7 +472,9 @@ class CampaignAgentService:
             email=self._email(contact.id),
             subject=state["subject"],
             body=state["body"],
-            language=getattr(draft, "language", None),
+            language=language,
+            qualification_id=qualification.id,
+            **self._draft_origin(draft.id),
             score=score["score"],
             tier=score["tier"],
             country=country,
@@ -572,6 +576,59 @@ class CampaignAgentService:
         self._after_decision(run)
         self._audit("agent.draft.approved", run, {"relationship_id": relationship_id})
         return run
+
+    def redraft(self, run_id: str, relationship_id: str, language: str) -> AgentRun:
+        """Write the email again (for example in English instead of Arabic)."""
+
+        require_permission(self.tenant, Permission.GENERATE_CAMPAIGN_DRAFT)
+        if language not in {"en", "ar"}:
+            raise ConflictError("AGENT_LANGUAGE_UNSUPPORTED")
+        run = self.get(run_id, lock=True)
+        item = self._item(run, relationship_id)
+        if item["status"] != AgentItemStatus.DRAFT_READY:
+            raise ConflictError("AGENT_ITEM_NOT_WAITING")
+        ai = GroundedAICampaignService(
+            self.session, self.tenant, self.deps.campaign_ai_provider_factory(), now=self.now
+        )
+        draft = ai.generate(
+            relationship_id, item["qualification_id"], item["contact_id"], language=language
+        )
+        drafts = CampaignDraftService(self.session, self.tenant, now=self.now)
+        drafts.reject(relationship_id, item["draft_id"], "Replaced by a new draft in the agent")
+        state = drafts.effective_state_for(draft)
+        self._update_item(
+            run,
+            relationship_id,
+            draft_id=draft.id,
+            subject=state["subject"],
+            body=state["body"],
+            language=language,
+            **self._draft_origin(draft.id),
+        )
+        name = "English" if language == "en" else "Arabic"
+        self._event(run, "draft", f"{item['company']}: email rewritten in {name}.")
+        return run
+
+    def _draft_origin(self, draft_id: str) -> dict[str, Any]:
+        """Whether the AI wrote the draft or the template was used, and why."""
+
+        attempt = self.session.scalar(
+            select(CampaignAIGenerationAttempt)
+            .where(CampaignAIGenerationAttempt.draft_id == draft_id)
+            .order_by(CampaignAIGenerationAttempt.requested_at.desc())
+        )
+        if attempt is None:
+            return {"draft_source": "TEMPLATE", "draft_note": "Written from the template."}
+        if attempt.fallback_used:
+            return {
+                "draft_source": "TEMPLATE",
+                "draft_note": (
+                    "The AI draft was not usable "
+                    f"({attempt.error_category or attempt.response_status}); "
+                    "this is the template version. Rewrite it or edit before approving."
+                ),
+            }
+        return {"draft_source": "AI", "draft_note": f"Written by AI ({attempt.model})."}
 
     def reject(self, run_id: str, relationship_id: str, reason: str | None = None) -> AgentRun:
         require_permission(self.tenant, Permission.REVIEW_CAMPAIGN_DRAFT)
@@ -828,6 +885,12 @@ FACT_LABELS = {
     "country": "country",
     "headquarters_country": "country",
 }
+
+
+def draft_language_for(country: str | None) -> str:
+    """Arabic for Saudi and Egyptian companies; English elsewhere (UAE is English-first)."""
+
+    return "ar" if (country or "").upper() in {"SA", "EG"} else "en"
 
 
 def qualification_reason(qualification, product_name: str) -> str:
