@@ -71,6 +71,7 @@
     AGENT_COUNT_OUT_OF_RANGE: "Ask for between 1 and 10 companies per run.",
     AGENT_BUDGET_OUT_OF_RANGE: "The credit budget must be between 0 and 100.",
     AGENT_LAWFUL_BASIS_REQUIRED: "This person is in Saudi Arabia or Egypt: choose the lawful basis and say how it was obtained before approving.",
+    AGENT_LANGUAGE_UNSUPPORTED: "The agent writes in English or Arabic.",
     AGENT_ITEM_NOT_WAITING: "This email was already decided.",
     AGENT_SEND_ALREADY_PROCESSED: "This email was already sent or cancelled.",
     OUTBOUND_CONSENT_REQUIRED: "This company is in a country where marketing email needs the person's consent (PDPL). Record the lawful basis in the send dialog, or record consent on the Playbook tab first.",
@@ -2596,7 +2597,8 @@
       locked
         ? h("div", null, h("div", { class: "email-preview" }, h("strong", null, draft.subject), "\n\n", draft.body))
         : [
-            field("Subject", subject),
+            item.draft_note ? h("p", { class: item.draft_source === "AI" ? "muted small" : "warn-note small" }, item.draft_note) : null,
+        field("Subject", subject),
             field("Body", body),
             field("Call to action", cta),
             field("Review note", reason),
@@ -3702,10 +3704,15 @@
     CANCELLED: "Cancelled",
   };
 
+  const shortText = (text, max) => {
+    const clean = String(text || "").replace(/\s+/g, " ").trim();
+    return clean.length > max ? clean.slice(0, max - 1) + "…" : clean;
+  };
+
   async function viewAgent() {
     const [productList, runs] = await Promise.all([products(true), get("/agent/runs")]);
     const active = productList.filter((p) => p.status === "ACTIVE");
-    const instruction = h("textarea", { rows: 2, maxlength: 2000, placeholder: "Contact 5 companies for CardIQ Identity in Saudi Arabia" });
+    const instruction = h("textarea", { rows: 2, maxlength: 300, placeholder: "Contact 5 companies for CardIQ Identity in Saudi Arabia" });
     const productPick = select([{ value: "", label: "From the instruction" }, ...active.map((p) => ({ value: p.id, label: p.name }))]);
     const count = input({ type: "number", min: 1, max: 10, placeholder: "From the instruction (default 5)" });
     const budget = input({ type: "number", min: 0, max: 100, value: 20 });
@@ -3745,7 +3752,7 @@
         h("h2", null, "Runs"),
         table(
           [
-            { label: "Instruction", render: (r) => h("a", { href: `#/agent/${r.id}` }, r.instruction) },
+            { label: "Instruction", render: (r) => h("a", { href: `#/agent/${r.id}`, title: r.instruction }, shortText(r.instruction, 90)) },
             { label: "Status", render: (r) => badge(r.status, AGENT_RUN_LABELS[r.status]) },
             { label: "Progress", render: (r) => Object.entries(r.counts).map(([k, n]) => `${AGENT_ITEM_LABELS[k] || k}: ${n}`).join(" · ") || "—" },
             { label: "Credits", render: (r) => `${r.credits_used} / ${r.credit_budget}` },
@@ -3774,7 +3781,7 @@
       });
       const working = data.status === "RUNNING";
       append(root, [
-        pageHead(data.instruction, `${AGENT_RUN_LABELS[data.status] || data.status} · ${data.credits_used} of ${data.credit_budget} paid credits used`,
+        pageHead(shortText(data.instruction, 120), `${AGENT_RUN_LABELS[data.status] || data.status} · ${data.credits_used} of ${data.credit_budget} paid credits used`,
           ["RUNNING", "WAITING_APPROVAL"].includes(data.status) ? [cancelBtn] : null,
           [h("a", { href: "#/agent" }, "Campaign agent")]),
         working ? workingCard() : null,
@@ -3828,7 +3835,7 @@
     };
 
     const approvalCard = (item) => {
-      const subject = input({ value: item.subject || "", maxlength: 255 });
+      const subject = input({ value: item.subject || "", maxlength: 255, dir: "auto" });
       const body = h("textarea", { rows: 12, maxlength: 20000, dir: item.language === "ar" ? "rtl" : "auto" });
       body.value = item.body || "";
       const basis = select([
@@ -3849,6 +3856,12 @@
         data = await post(`/agent/runs/${runId}/items/${item.relationship_id}/approve`, payload);
         draw();
       }, "Approved. It will be sent in the recipient's working hours.");
+      const other = item.language === "ar" ? "en" : "ar";
+      const rewriteBtn = h("button", { class: "btn" }, other === "en" ? "Rewrite in English" : "Rewrite in Arabic");
+      rewriteBtn.onclick = () => run(rewriteBtn, async () => {
+        data = await post(`/agent/runs/${runId}/items/${item.relationship_id}/redraft`, { language: other });
+        draw();
+      }, "Rewritten");
       const rejectBtn = h("button", { class: "btn" }, "Reject");
       rejectBtn.onclick = () => run(rejectBtn, async () => {
         const reason = prompt("Why? (optional, helps the next drafts)") || "";
@@ -3864,12 +3877,13 @@
         (item.signals || []).length
           ? h("ul", { class: "small" }, item.signals.map((sg) => h("li", null, `${sg.label}: “${sg.quote}” `, sg.url ? h("a", { href: sg.url, target: "_blank", rel: "noopener noreferrer" }, "source") : null)))
           : h("p", { class: "muted small" }, "No recent buying signal on their website; the email relies on the company profile."),
+        item.draft_note ? h("p", { class: item.draft_source === "AI" ? "muted small" : "warn-note small" }, item.draft_note) : null,
         field("Subject", subject),
         field("Email", body, "The unsubscribe link and your signature are added when it is sent."),
         item.needs_lawful_basis
           ? h("div", { class: "row" }, field("Lawful basis (Saudi/Egypt PDPL)", basis), field("How and when it was obtained", source))
           : null,
-        h("div", { class: "row" }, approveBtn, rejectBtn),
+        h("div", { class: "row" }, approveBtn, rewriteBtn, rejectBtn),
       );
     };
 
