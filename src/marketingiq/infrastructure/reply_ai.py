@@ -20,8 +20,10 @@ from marketingiq.infrastructure.llm_clients import (
     build_llm_client,
     extract_json_object,
 )
+from marketingiq.prompts import load_prompt
 
-PROMPT_VERSION = "reply-assistant-v1"
+_PROMPT = load_prompt("reply-assistant")
+PROMPT_VERSION = _PROMPT.ref
 MAX_OUTPUT_TOKENS = 900
 
 SCHEMA = JSONSchema(
@@ -40,10 +42,7 @@ SCHEMA = JSONSchema(
     },
 )
 
-SYSTEM = (
-    "You help a B2B seller answer a prospect's email reply. You write the answer the seller "
-    "will review and send. You never invent facts."
-)
+SYSTEM = _PROMPT.system
 
 
 def build_prompt(request: ReplyAIRequest) -> str:
@@ -51,23 +50,10 @@ def build_prompt(request: ReplyAIRequest) -> str:
         {
             "task": "Classify the prospect's reply and draft the seller's answer.",
             "rules": [
-                "Answer only from product_value_proposition and knowledge_base. If the answer "
-                "is not there, say you will confirm the details and come back shortly.",
-                "Never invent prices, discounts, features, integrations, clients, results, "
-                "timelines or links.",
-                "If they want a meeting or are interested, offer exactly the proposed_times and, "
-                "if booking_url is given, that link. Do not propose other times.",
-                "If they ask to be removed or unsubscribed, confirm briefly that they are "
-                "removed; offer nothing else.",
-                "If they are not interested, thank them and close politely without pushing.",
-                "If it is an automatic out-of-office message, set body to an empty string.",
-                f"Write subject and body in {request.language_name}, naturally, under 120 words.",
-                "Start with a greeting using the prospect's first name if given. End with a "
-                "closing line only; no name or signature.",
-                "subject: keep the conversation subject, starting with 'Re: '.",
-                "summary: one short English sentence describing what the prospect wants.",
-                "confidence: 0 to 1, how sure you are of the intent.",
+                *_PROMPT.rules,
+                f"language_name is {request.language_name}.",
             ],
+            "language_name": request.language_name,
             "intent_values": {
                 "MEETING_REQUEST": "asks for or agrees to a call/meeting/demo",
                 "INTERESTED": "positive, wants more information",

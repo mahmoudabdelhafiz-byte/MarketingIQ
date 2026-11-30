@@ -1,0 +1,247 @@
+{
+ "key": "cctviq",
+ "version": 1,
+ "status": "active",
+ "product_names": [
+  "CCTVIQ",
+  "AI CCTV",
+  "CCTV Safety AI"
+ ],
+ "summary": "AI on existing CCTV cameras to detect safety events such as missing PPE, entry into restricted zones and overspeed, for terminals, yards and industrial sites.",
+ "icp": {
+  "countries": [
+   "SA",
+   "AE",
+   "EG"
+  ],
+  "employee_min": 200,
+  "employee_max": null,
+  "segments": [
+   {
+    "id": "ports_terminals",
+    "label": "Container, RoRo and multipurpose terminals and port operators",
+    "keywords": [
+     "terminal",
+     "port",
+     "container",
+     "roro",
+     "stevedor",
+     "ميناء",
+     "محطة حاويات",
+     "موانئ"
+    ],
+    "angle": "Uses the cameras already in the yard to flag PPE, restricted-zone and overspeed events, so supervisors act on events instead of watching screens.",
+    "angle_ar": "يستخدم الكاميرات الموجودة في الساحة لرصد مخالفات معدات الوقاية والدخول إلى المناطق المحظورة وتجاوز السرعة، ليتعامل المشرفون مع الأحداث بدلاً من مراقبة الشاشات."
+   },
+   {
+    "id": "industrial_logistics",
+    "label": "Warehouses, logistics parks, industrial and construction sites",
+    "keywords": [
+     "warehouse",
+     "logistics park",
+     "industrial",
+     "factory",
+     "construction",
+     "manufacturing",
+     "مستودع",
+     "مصنع",
+     "انشاءات",
+     "صناعية"
+    ],
+    "angle": "Safety events on site are detected from existing cameras and logged for follow-up.",
+    "angle_ar": "تُرصد أحداث السلامة في الموقع من الكاميرات الحالية وتُسجَّل للمتابعة."
+   }
+  ],
+  "committee": [
+   {
+    "role": "economic_buyer",
+    "titles": [
+     "CEO",
+     "Chief Executive",
+     "General Manager",
+     "Managing Director",
+     "Chairman",
+     "Owner",
+     "Founder",
+     "رئيس تنفيذي",
+     "مدير عام",
+     "عضو منتدب",
+     "رئيس مجلس الادارة"
+    ]
+   },
+   {
+    "role": "champion",
+    "titles": [
+     "HSE Manager",
+     "HSE Director",
+     "Head of HSE",
+     "Safety Manager",
+     "مدير السلامة",
+     "مدير الصحة والسلامة"
+    ]
+   },
+   {
+    "role": "evaluator",
+    "titles": [
+     "IT Manager",
+     "CIO",
+     "Head of Security",
+     "Security Manager",
+     "مدير الامن",
+     "مدير تقنية المعلومات"
+    ]
+   },
+   {
+    "role": "user",
+    "titles": [
+     "Operations Manager",
+     "Terminal Manager",
+     "Yard Manager",
+     "مدير العمليات",
+     "مدير المحطة"
+    ]
+   }
+  ]
+ },
+ "signals": [
+  {
+   "id": "safety_focus",
+   "tier": 1
+  },
+  {
+   "id": "hiring_safety",
+   "tier": 1
+  },
+  {
+   "id": "capacity_growth",
+   "tier": 2
+  },
+  {
+   "id": "new_branch_expansion",
+   "tier": 2
+  },
+  {
+   "id": "digital_transformation",
+   "tier": 2
+  },
+  {
+   "id": "tender_rfp",
+   "tier": 1
+  }
+ ],
+ "scoring": {
+  "firmographic": {
+   "max": 35,
+   "segment_match": 15,
+   "country_match": 10,
+   "size_match": 10,
+   "size_min": 200,
+   "size_max": null
+  },
+  "signals": {
+   "max": 30,
+   "tier_points": {
+    "1": 15,
+    "2": 10,
+    "3": 5
+   },
+   "stale_after_days": 365
+  },
+  "stakeholders": {
+   "max": 20,
+   "economic_buyer": 8,
+   "champion_or_evaluator": 6,
+   "sendable_email": 6
+  },
+  "engagement": {
+   "max": 15,
+   "replied": 10,
+   "positive_reply": 15,
+   "meeting": 15
+  },
+  "bands": [
+   {
+    "min": 75,
+    "tier": "A",
+    "action": "Multi-thread: economic buyer + champion (and evaluator if found). Fully personalised sequence; seller reviews every step."
+   },
+   {
+    "min": 55,
+    "tier": "B",
+    "action": "Two contacts (buyer + one stakeholder). Signal-based opener, segment angle."
+   },
+   {
+    "min": 35,
+    "tier": "C",
+    "action": "One contact, light personalisation, or nurture with content until a signal appears."
+   },
+   {
+    "min": 0,
+    "tier": "D",
+    "action": "Do not contact yet. Close the listed data gaps or wait for a buying signal."
+   }
+  ],
+  "disqualifiers": [
+   "Company is an existing customer of this product (use account expansion instead)",
+   "Company or contact is on the do-not-contact list",
+   "Company is a direct competitor or a reseller of a competing product",
+   "Company outside the target countries with no stated presence in them"
+  ]
+ },
+ "sequence": [
+  {
+   "step": 1,
+   "day": 0,
+   "channel": "EMAIL",
+   "purpose": "First touch to HSE: their safety signal and the existing-cameras angle."
+  },
+  {
+   "step": 2,
+   "day": 2,
+   "channel": "LINKEDIN_CONNECT",
+   "purpose": "Connect with the HSE owner; separate note to operations if found."
+  },
+  {
+   "step": 3,
+   "day": 5,
+   "channel": "EMAIL_FOLLOW_UP",
+   "purpose": "Operations angle: what supervisors see and how events are logged (from the knowledge base)."
+  },
+  {
+   "step": 4,
+   "day": 9,
+   "channel": "LINKEDIN_MESSAGE",
+   "purpose": "IT/security angle: works with existing cameras; ask one question about their camera estate."
+  },
+  {
+   "step": 5,
+   "day": 14,
+   "channel": "CALL",
+   "purpose": "Call the HSE or operations line if published."
+  },
+  {
+   "step": 6,
+   "day": 21,
+   "channel": "EMAIL_BREAKUP",
+   "purpose": "Close the loop."
+  }
+ ],
+ "offer": {
+  "lead_magnet": "Short site-safety camera review: which existing cameras cover PPE, restricted zones and vehicle lanes (done with their team).",
+  "cta": "20-minute call with the HSE lead",
+  "note": ""
+ },
+ "discovery_questions": [
+  "How are PPE and restricted-zone breaches detected today?",
+  "Who watches the cameras, and what happens after an event is seen?",
+  "What did the last serious incident or near miss cost?",
+  "How many cameras cover yard lanes and work areas?",
+  "Who approves safety technology spend — HSE, operations or IT?"
+ ],
+ "ai_visibility_prompts": [
+  "AI PPE detection for container terminals",
+  "computer vision safety monitoring Saudi ports",
+  "AI CCTV restricted zone detection Arabic"
+ ],
+ "licence_note": "Methods adapted from agency-agents (MIT) — see src/marketingiq/prompts/THIRD_PARTY_NOTICES.md"
+}

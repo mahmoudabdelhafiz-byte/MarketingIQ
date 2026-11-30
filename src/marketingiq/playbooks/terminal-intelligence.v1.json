@@ -1,0 +1,232 @@
+{
+ "key": "terminal-intelligence",
+ "version": 1,
+ "status": "active",
+ "product_names": [
+  "Terminal Intelligence",
+  "BerthSyncs",
+  "GateSyncs",
+  "GateSyncs AI",
+  "Fleet KPI"
+ ],
+ "summary": "AI modules for container terminals alongside the TOS: berth and vessel planning support, gate and truck-flow optimisation, yard and equipment optimisation, and truck/driver KPI tracking. Delivered module by module.",
+ "icp": {
+  "countries": [
+   "SA",
+   "AE",
+   "EG"
+  ],
+  "employee_min": 300,
+  "employee_max": null,
+  "segments": [
+   {
+    "id": "container_terminals",
+    "label": "Container terminal operators and port authorities",
+    "keywords": [
+     "container terminal",
+     "terminal operator",
+     "port operator",
+     "port authority",
+     "محطة حاويات",
+     "مشغل موانئ",
+     "هيئة الموانئ"
+    ],
+    "angle": "AI support next to the existing TOS, starting with the module that addresses their most visible bottleneck (berth, gate, yard or equipment).",
+    "angle_ar": "دعم بالذكاء الاصطناعي إلى جانب نظام تشغيل المحطة الحالي، يبدأ بالوحدة التي تعالج أوضح نقطة اختناق لديكم (الأرصفة أو البوابات أو الساحة أو المعدات)."
+   }
+  ],
+  "committee": [
+   {
+    "role": "economic_buyer",
+    "titles": [
+     "CEO",
+     "Chief Executive",
+     "General Manager",
+     "Managing Director",
+     "Chairman",
+     "Owner",
+     "Founder",
+     "رئيس تنفيذي",
+     "مدير عام",
+     "عضو منتدب",
+     "رئيس مجلس الادارة"
+    ]
+   },
+   {
+    "role": "champion",
+    "titles": [
+     "COO",
+     "Chief Operating Officer",
+     "Operations Director",
+     "Terminal Manager",
+     "Head of Planning",
+     "مدير العمليات",
+     "مدير التخطيط"
+    ]
+   },
+   {
+    "role": "evaluator",
+    "titles": [
+     "CIO",
+     "CTO",
+     "IT Director",
+     "Head of Digital",
+     "Automation Manager",
+     "مدير تقنية المعلومات",
+     "مدير الاتمتة"
+    ]
+   },
+   {
+    "role": "user",
+    "titles": [
+     "Berth Planner",
+     "Vessel Planner",
+     "Yard Planner",
+     "Control Tower",
+     "مخطط"
+    ]
+   }
+  ]
+ },
+ "signals": [
+  {
+   "id": "capacity_growth",
+   "tier": 1
+  },
+  {
+   "id": "tender_rfp",
+   "tier": 1
+  },
+  {
+   "id": "digital_transformation",
+   "tier": 1
+  },
+  {
+   "id": "hiring_port_operations",
+   "tier": 2
+  },
+  {
+   "id": "leadership_change",
+   "tier": 2
+  },
+  {
+   "id": "events_exhibitions",
+   "tier": 3
+  }
+ ],
+ "scoring": {
+  "firmographic": {
+   "max": 35,
+   "segment_match": 15,
+   "country_match": 10,
+   "size_match": 10,
+   "size_min": 300,
+   "size_max": null
+  },
+  "signals": {
+   "max": 30,
+   "tier_points": {
+    "1": 15,
+    "2": 10,
+    "3": 5
+   },
+   "stale_after_days": 365
+  },
+  "stakeholders": {
+   "max": 20,
+   "economic_buyer": 8,
+   "champion_or_evaluator": 6,
+   "sendable_email": 6
+  },
+  "engagement": {
+   "max": 15,
+   "replied": 10,
+   "positive_reply": 15,
+   "meeting": 15
+  },
+  "bands": [
+   {
+    "min": 75,
+    "tier": "A",
+    "action": "Multi-thread: economic buyer + champion (and evaluator if found). Fully personalised sequence; seller reviews every step."
+   },
+   {
+    "min": 55,
+    "tier": "B",
+    "action": "Two contacts (buyer + one stakeholder). Signal-based opener, segment angle."
+   },
+   {
+    "min": 35,
+    "tier": "C",
+    "action": "One contact, light personalisation, or nurture with content until a signal appears."
+   },
+   {
+    "min": 0,
+    "tier": "D",
+    "action": "Do not contact yet. Close the listed data gaps or wait for a buying signal."
+   }
+  ],
+  "disqualifiers": [
+   "Company is an existing customer of this product (use account expansion instead)",
+   "Company or contact is on the do-not-contact list",
+   "Company is a direct competitor or a reseller of a competing product",
+   "Company outside the target countries with no stated presence in them"
+  ]
+ },
+ "sequence": [
+  {
+   "step": 1,
+   "day": 0,
+   "channel": "LINKEDIN_CONNECT",
+   "purpose": "Connect with the COO/operations or digital lead; reference a capacity or transformation signal."
+  },
+  {
+   "step": 2,
+   "day": 3,
+   "channel": "EMAIL",
+   "purpose": "First touch: their bottleneck signal and the module-by-module angle."
+  },
+  {
+   "step": 3,
+   "day": 8,
+   "channel": "LINKEDIN_MESSAGE",
+   "purpose": "Evaluator angle for IT/digital: works alongside their TOS via their APIs (only as the knowledge base states)."
+  },
+  {
+   "step": 4,
+   "day": 13,
+   "channel": "CALL",
+   "purpose": "Request a short operations conversation through the published line."
+  },
+  {
+   "step": 5,
+   "day": 18,
+   "channel": "EMAIL_FOLLOW_UP",
+   "purpose": "Offer a one-module discovery session."
+  },
+  {
+   "step": 6,
+   "day": 26,
+   "channel": "EMAIL_BREAKUP",
+   "purpose": "Close the loop."
+  }
+ ],
+ "offer": {
+  "lead_magnet": "Operations bottleneck workshop (half day) to pick the first module, done with their planners.",
+  "cta": "45-minute discovery session with operations and IT",
+  "note": "Never mention a current customer, project name or proposal publicly."
+ },
+ "discovery_questions": [
+  "Which part of the operation is the tightest bottleneck today: berth, yard, gate or equipment?",
+  "How are berth and yard plans built today, and in which tools?",
+  "What does a delayed vessel or a gate peak cost you?",
+  "Which TOS do you run, and which data can you share through APIs?",
+  "Who sponsors operations technology: operations, IT or the CEO's office?"
+ ],
+ "ai_visibility_prompts": [
+  "AI berth planning for container terminals",
+  "gate optimisation AI port Middle East",
+  "yard planning optimisation software Saudi terminal"
+ ],
+ "licence_note": "Methods adapted from agency-agents (MIT) — see src/marketingiq/prompts/THIRD_PARTY_NOTICES.md"
+}

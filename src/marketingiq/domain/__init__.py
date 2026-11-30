@@ -4,6 +4,7 @@ from sqlalchemy import CheckConstraint
 
 from marketingiq.domain.models import *  # noqa: F403
 from marketingiq.domain.models import Base
+from marketingiq.domain.outreach_plans import ContactConsent, OutreachSequenceStep  # noqa: F401
 
 
 def _namespace_check_constraints() -> None:

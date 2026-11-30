@@ -23,6 +23,7 @@ from marketingiq.infrastructure.decision_maker_ai import (
     DecisionMakerAIError,
     build_decision_maker_ai_client,
 )
+from marketingiq.prompts import load_prompt
 
 CAMPAIGN_REQUEST = CampaignAIRequest(
     company_name="Port Alpha",
@@ -126,8 +127,9 @@ def test_openai_campaign_payload_is_unchanged(monkeypatch):
     body = json.loads(seen[0].content)
     assert str(seen[0].url) == "https://api.openai.com/v1/responses"
     assert seen[0].headers["authorization"] == "Bearer o-key"
-    assert set(body) == {"model", "input", "max_output_tokens"}
+    assert set(body) == {"model", "input", "max_output_tokens", "instructions"}
     assert body["model"] == "gpt-5.6-luna" and body["max_output_tokens"] == 900
+    assert body["instructions"] == load_prompt("campaign-email").system
     assert (provider.key, result.used_fact_keys) == ("OPENAI", ("industry",))
     assert (result.input_tokens, result.output_tokens) == (10, 5)
 

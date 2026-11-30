@@ -1,0 +1,239 @@
+{
+ "key": "attendanceiq",
+ "version": 1,
+ "status": "active",
+ "product_names": [
+  "AttendanceIQ",
+  "Smart Attendance"
+ ],
+ "summary": "Smart attendance with geofence control and face recognition for staff working across multiple sites.",
+ "icp": {
+  "countries": [
+   "SA",
+   "AE",
+   "EG"
+  ],
+  "employee_min": 200,
+  "employee_max": null,
+  "segments": [
+   {
+    "id": "multi_site_workforce",
+    "label": "Companies with field or multi-site workforces (facility management, security, construction, manpower, retail)",
+    "keywords": [
+     "facility management",
+     "security services",
+     "construction",
+     "contracting",
+     "manpower",
+     "retail",
+     "cleaning",
+     "ادارة مرافق",
+     "حراسات",
+     "مقاولات",
+     "تجزئة",
+     "نظافة",
+     "عمالة",
+     "manufacturing",
+     "factories",
+     "distribution",
+     "مصانع",
+     "توزيع"
+    ],
+    "angle": "Attendance is recorded where the work happens, with face check and site geofence, instead of buddy punching or paper sheets.",
+    "angle_ar": "يُسجَّل الحضور في موقع العمل نفسه مع التحقق من الوجه والنطاق الجغرافي للموقع، بدلاً من البصمة بالنيابة أو الكشوف الورقية."
+   },
+   {
+    "id": "ports_logistics",
+    "label": "Ports, terminals, warehouses with shift work",
+    "keywords": [
+     "port",
+     "terminal",
+     "warehouse",
+     "logistics",
+     "ميناء",
+     "مستودع",
+     "لوجست"
+    ],
+    "angle": "Shift attendance per gate and yard area without extra hardware at every location.",
+    "angle_ar": "حضور الورديات لكل بوابة ومنطقة في الساحة دون أجهزة إضافية في كل موقع."
+   }
+  ],
+  "committee": [
+   {
+    "role": "economic_buyer",
+    "titles": [
+     "CEO",
+     "Chief Executive",
+     "General Manager",
+     "Managing Director",
+     "Chairman",
+     "Owner",
+     "Founder",
+     "رئيس تنفيذي",
+     "مدير عام",
+     "عضو منتدب",
+     "رئيس مجلس الادارة"
+    ]
+   },
+   {
+    "role": "champion",
+    "titles": [
+     "HR Director",
+     "HR Manager",
+     "Head of HR",
+     "Payroll Manager",
+     "Workforce Manager",
+     "مدير الموارد البشرية",
+     "مدير الرواتب"
+    ]
+   },
+   {
+    "role": "evaluator",
+    "titles": [
+     "Operations Director",
+     "Operations Manager",
+     "IT Manager",
+     "مدير العمليات",
+     "مدير تقنية المعلومات"
+    ]
+   }
+  ]
+ },
+ "signals": [
+  {
+   "id": "attendance_operations",
+   "tier": 1
+  },
+  {
+   "id": "workforce_scale",
+   "tier": 1
+  },
+  {
+   "id": "new_branch_expansion",
+   "tier": 2
+  },
+  {
+   "id": "hiring_hr",
+   "tier": 2
+  },
+  {
+   "id": "manpower_services",
+   "tier": 2
+  }
+ ],
+ "scoring": {
+  "firmographic": {
+   "max": 35,
+   "segment_match": 15,
+   "country_match": 10,
+   "size_match": 10,
+   "size_min": 200,
+   "size_max": null
+  },
+  "signals": {
+   "max": 30,
+   "tier_points": {
+    "1": 15,
+    "2": 10,
+    "3": 5
+   },
+   "stale_after_days": 365
+  },
+  "stakeholders": {
+   "max": 20,
+   "economic_buyer": 8,
+   "champion_or_evaluator": 6,
+   "sendable_email": 6
+  },
+  "engagement": {
+   "max": 15,
+   "replied": 10,
+   "positive_reply": 15,
+   "meeting": 15
+  },
+  "bands": [
+   {
+    "min": 75,
+    "tier": "A",
+    "action": "Multi-thread: economic buyer + champion (and evaluator if found). Fully personalised sequence; seller reviews every step."
+   },
+   {
+    "min": 55,
+    "tier": "B",
+    "action": "Two contacts (buyer + one stakeholder). Signal-based opener, segment angle."
+   },
+   {
+    "min": 35,
+    "tier": "C",
+    "action": "One contact, light personalisation, or nurture with content until a signal appears."
+   },
+   {
+    "min": 0,
+    "tier": "D",
+    "action": "Do not contact yet. Close the listed data gaps or wait for a buying signal."
+   }
+  ],
+  "disqualifiers": [
+   "Company is an existing customer of this product (use account expansion instead)",
+   "Company or contact is on the do-not-contact list",
+   "Company is a direct competitor or a reseller of a competing product",
+   "Company outside the target countries with no stated presence in them"
+  ]
+ },
+ "sequence": [
+  {
+   "step": 1,
+   "day": 0,
+   "channel": "EMAIL",
+   "purpose": "First touch: their multi-site workforce signal and the attendance-where-work-happens angle."
+  },
+  {
+   "step": 2,
+   "day": 2,
+   "channel": "LINKEDIN_CONNECT",
+   "purpose": "Connect with the HR or operations owner."
+  },
+  {
+   "step": 3,
+   "day": 5,
+   "channel": "EMAIL_FOLLOW_UP",
+   "purpose": "Operations angle: new sites can start recording attendance without new devices (only as the knowledge base states)."
+  },
+  {
+   "step": 4,
+   "day": 9,
+   "channel": "LINKEDIN_MESSAGE",
+   "purpose": "Payroll angle: one question about how attendance reaches payroll today."
+  },
+  {
+   "step": 5,
+   "day": 14,
+   "channel": "CALL",
+   "purpose": "Call if a business line is published."
+  },
+  {
+   "step": 6,
+   "day": 21,
+   "channel": "EMAIL_BREAKUP",
+   "purpose": "Close the loop."
+  }
+ ],
+ "offer": {
+  "lead_magnet": "Attendance process review for one site: steps, hand-offs and where time is lost (done with their team).",
+  "cta": "15-minute call to review one site's attendance flow",
+  "note": ""
+ },
+ "discovery_questions": [
+  "How is attendance recorded at your sites today, and how does it reach payroll?",
+  "Where do disputes or manual corrections come from?",
+  "How much time does HR or payroll spend fixing attendance each month?",
+  "What happens when a new site opens — what has to be installed?",
+  "Who decides on attendance and payroll tools?"
+ ],
+ "ai_visibility_prompts": [
+  "attendance system with face recognition and geofence Saudi Arabia",
+  "best time attendance app for field workers UAE",
+  "attendance app Arabic for construction workers"
+ ],
+ "licence_note": "Methods adapted from agency-agents (MIT) — see src/marketingiq/prompts/THIRD_PARTY_NOTICES.md"
+}

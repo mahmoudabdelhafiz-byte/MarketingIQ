@@ -172,7 +172,7 @@ def country_code_from(value) -> str | None:
 
 
 def country_from_website(url: str | None) -> str | None:
-    """Country-code top-level domain (maharah.sa, x.com.sa) -> 'SA'."""
+    """Country-code top-level domain (alphaco.sa, x.com.sa) -> 'SA'."""
     if not url:
         return None
     host = url.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0].lower().rstrip(".")

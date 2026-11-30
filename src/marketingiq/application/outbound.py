@@ -95,6 +95,8 @@ class OutboundSendService:
         *,
         provider_key: str,
         idempotency_key: str,
+        lawful_basis: str | None = None,
+        lawful_basis_source: str | None = None,
     ) -> OutboundSendAttempt:
         require_permission(self.tenant, Permission.SEND_OUTBOUND_EMAIL)
         relationship = self._relationship(relationship_id)
@@ -119,6 +121,7 @@ class OutboundSendService:
         contact = self._contact(relationship, draft, qualification)
         email = self._verified_email(contact.id)
         self._ensure_not_suppressed(email.email)
+        self._ensure_lawful_basis(relationship, contact, lawful_basis, lawful_basis_source)
 
         previously_sent = self.session.scalar(
             select(OutboundSendAttempt.id).where(
@@ -360,6 +363,41 @@ class OutboundSendService:
         if email is None:
             raise ConflictError("OUTBOUND_VERIFIED_EMAIL_REQUIRED")
         return email
+
+    def _ensure_lawful_basis(self, relationship, contact, basis, source) -> None:
+        """Saudi/Egyptian PDPL: marketing email needs a recorded basis for this person."""
+        from marketingiq.application.lead_scoring import LeadScoringService
+        from marketingiq.application.sequences import (
+            active_consents,
+            consent_countries,
+            has_consent,
+        )
+        from marketingiq.domain.models import Company
+        from marketingiq.domain.outreach_plans import ConsentBasis, ContactConsent
+
+        company = self.session.get(Company, relationship.company_id)
+        country, _ = LeadScoringService(self.session, self.tenant, self.now).company_country(
+            company
+        )
+        if country not in consent_countries():
+            return
+        consents = active_consents(self.session, self.tenant.organization_id, contact.id)
+        if has_consent(consents, "EMAIL"):
+            return
+        if not basis or not (source or "").strip():
+            raise ConflictError("OUTBOUND_CONSENT_REQUIRED")
+        self.session.add(
+            ContactConsent(
+                organization_id=self.tenant.organization_id,
+                contact_id=contact.id,
+                channel="EMAIL",
+                basis=ConsentBasis(basis),
+                source=source.strip()[:500],
+                recorded_by_user_id=self.tenant.actor_user_id,
+                recorded_at=self.now,
+            )
+        )
+        self.session.flush()
 
     def _ensure_not_suppressed(self, email: str) -> None:
         normalized = self._normalize_email(email)

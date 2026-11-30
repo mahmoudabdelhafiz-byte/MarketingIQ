@@ -103,6 +103,7 @@ class GroundedAICampaignService:
         self.base._validate_content("placeholder", "placeholder", cta, allow_placeholders=True)
 
         facts = self._approved_grounding_facts(qualification.fit_assessment_id)
+        signals, angle, note = self._playbook_context(relationship, product, draft_language)
         request = CampaignAIRequest(
             company_name=company.canonical_name,
             recipient_first_name=contact.first_name.strip() if contact.first_name else None,
@@ -113,6 +114,9 @@ class GroundedAICampaignService:
             grounding_facts=tuple(facts),
             language=draft_language,
             language_name=language_name(draft_language),
+            buying_signals=tuple(signals),
+            segment_angle=angle,
+            calendar_note=note,
         )
         attempt = CampaignAIGenerationAttempt(
             organization_id=self.tenant.organization_id,
@@ -135,7 +139,11 @@ class GroundedAICampaignService:
         try:
             result = self.provider.generate(request)
             self._validate_ai_result(
-                result.subject, result.body, result.used_fact_keys, facts, draft_language
+                result.subject,
+                result.body,
+                result.used_fact_keys,
+                [*facts, *signals],
+                draft_language,
             )
         except CampaignAIProviderError as error:
             return self._fallback_or_raise(
@@ -253,6 +261,32 @@ class GroundedAICampaignService:
             ],
             key=lambda item: (item.fact_key, item.fact_id),
         )
+
+    def _playbook_context(self, relationship, product, language: str):
+        """Fresh website signals, the segment angle and a calendar note from the playbook."""
+        from marketingiq.application.lead_scoring import LeadScoringService
+        from marketingiq.application.local_calendar import calendar_note, describe
+        from marketingiq.application.playbooks import playbook_for_product
+
+        if playbook_for_product(product.name, product.slug) is None:
+            return [], None, None
+        try:
+            score = LeadScoringService(self.session, self.tenant, self.now).score(
+                relationship.id, product.id
+            )
+        except (ConflictError, NotFoundError):
+            return [], None, None
+        signals = [
+            GroundingFact(s["fact_id"], f"signal:{s['signal']}", str(s.get("quote") or ""))
+            for s in score["signals"]
+            if not s.get("stale") and s.get("quote")
+        ][:3]
+        segment = score["segment"] or {}
+        angle = segment.get("angle_ar") if language == "ar" else segment.get("angle")
+        if score["playbook_status"] != "active":
+            angle = None
+        note = calendar_note(describe(self.now.date(), score["country"]))
+        return signals, angle or None, note
 
     def _validate_ai_result(
         self,

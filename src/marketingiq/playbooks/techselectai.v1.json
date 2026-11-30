@@ -1,0 +1,220 @@
+{
+ "key": "techselectai",
+ "version": 1,
+ "status": "draft-confirm-scope",
+ "product_names": [
+  "TechSelectAI",
+  "TechSelect AI"
+ ],
+ "summary": "Software/technology advisory site that compares software and gives AI-guided, evidence-backed recommendations. Commercial model for B2B (vendor listings vs. buyer advisory) to be confirmed before outreach.",
+ "icp": {
+  "countries": [
+   "EG",
+   "SA",
+   "AE"
+  ],
+  "employee_min": 20,
+  "employee_max": null,
+  "segments": [
+   {
+    "id": "software_vendors",
+    "label": "Software vendors and resellers selling into Egypt and the Gulf",
+    "keywords": [
+     "software",
+     "saas",
+     "erp",
+     "crm",
+     "solutions provider",
+     "reseller",
+     "برمجيات",
+     "حلول تقنية",
+     "موزع"
+    ],
+    "angle": "Buyers in the region research and compare software before they talk to vendors; being listed with accurate, evidence-backed information matters.",
+    "angle_ar": "يبحث المشترون في المنطقة ويقارنون الأنظمة قبل التواصل مع المورّدين، ولذلك يهم أن تظهر معلومات منتجكم دقيقة ومدعومة بالأدلة."
+   },
+   {
+    "id": "buyers_selecting",
+    "label": "Mid-size companies selecting a new system",
+    "keywords": [
+     "group",
+     "holding",
+     "company",
+     "مجموعة",
+     "شركة"
+    ],
+    "angle": "An independent, evidence-backed comparison shortens software selection and reduces the risk of a wrong choice.",
+    "angle_ar": "مقارنة مستقلة مدعومة بالأدلة تختصر وقت اختيار النظام وتقلل مخاطر الاختيار الخاطئ."
+   }
+  ],
+  "committee": [
+   {
+    "role": "economic_buyer",
+    "titles": [
+     "CEO",
+     "Chief Executive",
+     "General Manager",
+     "Managing Director",
+     "Chairman",
+     "Owner",
+     "Founder",
+     "رئيس تنفيذي",
+     "مدير عام",
+     "عضو منتدب",
+     "رئيس مجلس الادارة"
+    ]
+   },
+   {
+    "role": "champion",
+    "titles": [
+     "Marketing Director",
+     "Head of Marketing",
+     "Channel Manager",
+     "Partnerships",
+     "مدير التسويق"
+    ]
+   },
+   {
+    "role": "evaluator",
+    "titles": [
+     "CIO",
+     "IT Director",
+     "Head of IT",
+     "CTO",
+     "مدير تقنية المعلومات"
+    ]
+   }
+  ]
+ },
+ "signals": [
+  {
+   "id": "vendor_selection",
+   "tier": 1
+  },
+  {
+   "id": "tender_rfp",
+   "tier": 1
+  },
+  {
+   "id": "hiring_it",
+   "tier": 2
+  },
+  {
+   "id": "digital_transformation",
+   "tier": 2
+  },
+  {
+   "id": "events_exhibitions",
+   "tier": 3
+  }
+ ],
+ "scoring": {
+  "firmographic": {
+   "max": 35,
+   "segment_match": 15,
+   "country_match": 10,
+   "size_match": 10,
+   "size_min": 20,
+   "size_max": null
+  },
+  "signals": {
+   "max": 30,
+   "tier_points": {
+    "1": 15,
+    "2": 10,
+    "3": 5
+   },
+   "stale_after_days": 365
+  },
+  "stakeholders": {
+   "max": 20,
+   "economic_buyer": 8,
+   "champion_or_evaluator": 6,
+   "sendable_email": 6
+  },
+  "engagement": {
+   "max": 15,
+   "replied": 10,
+   "positive_reply": 15,
+   "meeting": 15
+  },
+  "bands": [
+   {
+    "min": 75,
+    "tier": "A",
+    "action": "Multi-thread: economic buyer + champion (and evaluator if found). Fully personalised sequence; seller reviews every step."
+   },
+   {
+    "min": 55,
+    "tier": "B",
+    "action": "Two contacts (buyer + one stakeholder). Signal-based opener, segment angle."
+   },
+   {
+    "min": 35,
+    "tier": "C",
+    "action": "One contact, light personalisation, or nurture with content until a signal appears."
+   },
+   {
+    "min": 0,
+    "tier": "D",
+    "action": "Do not contact yet. Close the listed data gaps or wait for a buying signal."
+   }
+  ],
+  "disqualifiers": [
+   "Company is an existing customer of this product (use account expansion instead)",
+   "Company or contact is on the do-not-contact list",
+   "Company is a direct competitor or a reseller of a competing product",
+   "Company outside the target countries with no stated presence in them"
+  ]
+ },
+ "sequence": [
+  {
+   "step": 1,
+   "day": 0,
+   "channel": "LINKEDIN_CONNECT",
+   "purpose": "Connect; reference their product category or selection project."
+  },
+  {
+   "step": 2,
+   "day": 3,
+   "channel": "EMAIL",
+   "purpose": "First touch tied to their signal (selection project or product launch)."
+  },
+  {
+   "step": 3,
+   "day": 7,
+   "channel": "LINKEDIN_MESSAGE",
+   "purpose": "Share one relevant comparison topic from the site (only an existing, published page)."
+  },
+  {
+   "step": 4,
+   "day": 12,
+   "channel": "EMAIL_FOLLOW_UP",
+   "purpose": "Different angle: what buyers in their category ask most (from the knowledge base)."
+  },
+  {
+   "step": 5,
+   "day": 19,
+   "channel": "EMAIL_BREAKUP",
+   "purpose": "Close the loop."
+  }
+ ],
+ "offer": {
+  "lead_magnet": "Shortlist note for one software category the prospect is evaluating, built from published TechSelectAI comparisons.",
+  "cta": "Send the comparison page that matches their search",
+  "note": "Disclose that CardIQ (Barmageyat) appears in the catalogue when relevant."
+ },
+ "discovery_questions": [
+  "How do you shortlist software today, and who is involved?",
+  "Where did the last selection take longer or go wrong?",
+  "What evidence do you trust when comparing vendors?",
+  "How do buyers in your market find and compare your product today?",
+  "Who decides on listings or advisory spend?"
+ ],
+ "ai_visibility_prompts": [
+  "best software comparison site for Egypt and Saudi companies",
+  "how to choose an ERP in Saudi Arabia",
+  "independent software reviews in Arabic"
+ ],
+ "licence_note": "Methods adapted from agency-agents (MIT) — see src/marketingiq/prompts/THIRD_PARTY_NOTICES.md"
+}

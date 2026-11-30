@@ -193,6 +193,124 @@ class DashboardService:
             "per_product": current["per_product"],
             "total_cost": current["total_cost"],
             "recent": self._recent(org, sends, reply_rows, meeting_rows),
+            "pipeline_health": self._pipeline_health(org),
+        }
+
+    def _pipeline_health(self, org) -> dict[str, Any]:
+        """Open deals that need attention (stage age, threads, activity, missing data).
+
+        Velocity is shown only when there is enough history to compute it honestly.
+        """
+        opportunities = list(
+            self.session.scalars(
+                select(SalesOpportunity).where(SalesOpportunity.organization_id == org)
+            )
+        )
+        events: dict[str, list] = {}
+        for event in self.session.scalars(
+            select(SalesOpportunityStageEvent).where(
+                SalesOpportunityStageEvent.organization_id == org
+            )
+        ):
+            events.setdefault(event.opportunity_id, []).append(event)
+        threads: dict[str, set] = {}
+        for rel_id, contact_id in self.session.execute(
+            select(
+                OutboundSendAttempt.organization_company_id, OutboundSendAttempt.contact_id
+            ).where(
+                OutboundSendAttempt.organization_id == org,
+                OutboundSendAttempt.status == OutboundSendStatus.SENT,
+            )
+        ):
+            threads.setdefault(rel_id, set()).add(contact_id)
+        last_activity: dict[str, datetime] = {}
+        for rel_id, occurred in self.session.execute(
+            select(
+                OutreachEngagementEvent.organization_company_id,
+                func.max(OutreachEngagementEvent.occurred_at),
+            )
+            .where(OutreachEngagementEvent.organization_id == org)
+            .group_by(OutreachEngagementEvent.organization_company_id)
+        ):
+            last_activity[rel_id] = _aware(occurred)
+
+        def entered(item) -> datetime:
+            stamps = [
+                _aware(e.occurred_at) for e in events.get(item.id, []) if e.to_stage == item.stage
+            ]
+            return max(stamps) if stamps else _aware(item.created_at)
+
+        open_items = [
+            o for o in opportunities if o.stage not in (OpportunityStage.WON, OpportunityStage.LOST)
+        ]
+        ages: dict[str, list[int]] = {}
+        for item in open_items:
+            ages.setdefault(item.stage.value, []).append((self.now - entered(item)).days)
+        medians = {stage: sorted(values)[len(values) // 2] for stage, values in ages.items()}
+        company_names = (
+            {
+                c.id: c.canonical_name
+                for c in self.session.scalars(
+                    select(Company).where(Company.id.in_({o.company_id for o in open_items}))
+                )
+            }
+            if open_items
+            else {}
+        )
+        rows, flags = [], Counter()
+        for item in open_items:
+            days = (self.now - entered(item)).days
+            activity = last_activity.get(item.organization_company_id)
+            issues = []
+            if days > max(14, int(1.5 * medians.get(item.stage.value, 0))):
+                issues.append("STALLED")
+            if len(threads.get(item.organization_company_id, set())) <= 1:
+                issues.append("SINGLE_THREADED")
+            if activity is None or (self.now - activity).days > 30:
+                issues.append("NO_ACTIVITY_30_DAYS")
+            if item.estimated_value is None:
+                issues.append("NO_VALUE")
+            if not (item.next_action or "").strip():
+                issues.append("NO_NEXT_ACTION")
+            flags.update(issues)
+            rows.append(
+                {
+                    "opportunity_id": item.id,
+                    "company": company_names.get(item.company_id),
+                    "stage": item.stage.value,
+                    "days_in_stage": days,
+                    "last_activity": activity,
+                    "issues": issues,
+                }
+            )
+        won = [o for o in opportunities if o.stage == OpportunityStage.WON]
+        lost = [o for o in opportunities if o.stage == OpportunityStage.LOST]
+        closed = len(won) + len(lost)
+        values = [float(o.estimated_value) for o in opportunities if o.estimated_value is not None]
+        velocity = None
+        note = None
+        if closed >= 5 and values and won:
+            cycle = sorted((_aware(o.updated_at) - _aware(o.created_at)).days for o in won)
+            cycle_days = max(cycle[len(cycle) // 2], 1)
+            win_rate = len(won) / closed
+            velocity = {
+                "open_opportunities": len(open_items),
+                "average_value": round(sum(values) / len(values), 2),
+                "win_rate": round(win_rate, 3),
+                "median_cycle_days": cycle_days,
+                "value_per_day": round(
+                    len(open_items) * (sum(values) / len(values)) * win_rate / cycle_days, 2
+                ),
+            }
+        else:
+            note = "Velocity needs at least 5 closed deals and deal values; not enough data yet."
+        rows.sort(key=lambda r: (-len(r["issues"]), -r["days_in_stage"]))
+        return {
+            "open": len(open_items),
+            "issue_counts": dict(flags),
+            "deals": rows[:20],
+            "velocity": velocity,
+            "note": note,
         }
 
     def _recent(self, org, sends, reply_rows, meeting_rows) -> list[dict[str, Any]]:

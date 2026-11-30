@@ -28,13 +28,13 @@ Partners: someone@other.test</p></body></html>"""
 
 def test_harvest_reads_mailto_text_and_simple_obfuscation_for_the_company_domain_only():
     html = (
-        '<a href="mailto:K.Alsakran@Maharah.com?subject=Hi">Khaled</a> '
-        "info [at] maharah [dot] com, sales@www.maharah.com, ceo@other.com"
+        '<a href="mailto:K.Alsaleh@Alphaco.com?subject=Hi">Karim</a> '
+        "info [at] alphaco [dot] com, sales@www.alphaco.com, ceo@other.com"
     )
-    assert harvest_emails(html, "maharah.com") == {
-        "k.alsakran@maharah.com",
-        "info@maharah.com",
-        "sales@maharah.com",
+    assert harvest_emails(html, "alphaco.com") == {
+        "k.alsaleh@alphaco.com",
+        "info@alphaco.com",
+        "sales@alphaco.com",
     }
 
 

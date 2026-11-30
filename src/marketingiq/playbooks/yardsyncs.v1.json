@@ -1,0 +1,244 @@
+{
+ "key": "yardsyncs",
+ "version": 1,
+ "status": "active",
+ "product_names": [
+  "Yardsyncs",
+  "Yardsyncs TAS",
+  "Truck Appointment System"
+ ],
+ "summary": "Truck appointment system for container and multipurpose terminals, with hourly capacity per category and a driver mobile app (Android and iPhone). Cloud or on-premise.",
+ "icp": {
+  "countries": [
+   "SA",
+   "AE",
+   "EG"
+  ],
+  "employee_min": 100,
+  "employee_max": null,
+  "segments": [
+   {
+    "id": "container_terminals",
+    "label": "Container, RoRo and multipurpose terminals with truck congestion",
+    "keywords": [
+     "container terminal",
+     "terminal",
+     "port",
+     "roro",
+     "multipurpose",
+     "محطة حاويات",
+     "ميناء",
+     "محطة متعددة"
+    ],
+    "angle": "Trucks arrive in booked slots that match the terminal's hourly capacity, so gate queues and yard peaks flatten.",
+    "angle_ar": "تصل الشاحنات في مواعيد محجوزة تتوافق مع الطاقة الاستيعابية لكل ساعة، فتنخفض طوابير البوابات وذروات الساحة."
+   },
+   {
+    "id": "economic_zones",
+    "label": "Logistics zones and dry ports managing truck flows",
+    "keywords": [
+     "logistics zone",
+     "dry port",
+     "free zone",
+     "economic zone",
+     "منطقة لوجستية",
+     "ميناء جاف",
+     "منطقة حرة"
+    ],
+    "angle": "One booking flow for trucks entering the zone, integrating with existing systems rather than replacing them.",
+    "angle_ar": "مسار حجز موحد للشاحنات الداخلة إلى المنطقة، يتكامل مع الأنظمة القائمة بدلاً من استبدالها."
+   }
+  ],
+  "committee": [
+   {
+    "role": "economic_buyer",
+    "titles": [
+     "CEO",
+     "Chief Executive",
+     "General Manager",
+     "Managing Director",
+     "Chairman",
+     "Owner",
+     "Founder",
+     "رئيس تنفيذي",
+     "مدير عام",
+     "عضو منتدب",
+     "رئيس مجلس الادارة"
+    ]
+   },
+   {
+    "role": "champion",
+    "titles": [
+     "Terminal Manager",
+     "Operations Director",
+     "Gate Manager",
+     "Head of Operations",
+     "مدير المحطة",
+     "مدير العمليات",
+     "مدير البوابات"
+    ]
+   },
+   {
+    "role": "evaluator",
+    "titles": [
+     "IT Manager",
+     "CIO",
+     "TOS Manager",
+     "Systems Manager",
+     "مدير تقنية المعلومات"
+    ]
+   },
+   {
+    "role": "user",
+    "titles": [
+     "Planning Manager",
+     "Yard Planner",
+     "Customer Service Manager",
+     "مدير التخطيط",
+     "خدمة العملاء"
+    ]
+   }
+  ]
+ },
+ "signals": [
+  {
+   "id": "truck_gate_congestion",
+   "tier": 1
+  },
+  {
+   "id": "tender_rfp",
+   "tier": 1
+  },
+  {
+   "id": "capacity_growth",
+   "tier": 1
+  },
+  {
+   "id": "hiring_port_operations",
+   "tier": 2
+  },
+  {
+   "id": "digital_transformation",
+   "tier": 2
+  },
+  {
+   "id": "new_branch_expansion",
+   "tier": 2
+  }
+ ],
+ "scoring": {
+  "firmographic": {
+   "max": 35,
+   "segment_match": 15,
+   "country_match": 10,
+   "size_match": 10,
+   "size_min": 100,
+   "size_max": null
+  },
+  "signals": {
+   "max": 30,
+   "tier_points": {
+    "1": 15,
+    "2": 10,
+    "3": 5
+   },
+   "stale_after_days": 365
+  },
+  "stakeholders": {
+   "max": 20,
+   "economic_buyer": 8,
+   "champion_or_evaluator": 6,
+   "sendable_email": 6
+  },
+  "engagement": {
+   "max": 15,
+   "replied": 10,
+   "positive_reply": 15,
+   "meeting": 15
+  },
+  "bands": [
+   {
+    "min": 75,
+    "tier": "A",
+    "action": "Multi-thread: economic buyer + champion (and evaluator if found). Fully personalised sequence; seller reviews every step."
+   },
+   {
+    "min": 55,
+    "tier": "B",
+    "action": "Two contacts (buyer + one stakeholder). Signal-based opener, segment angle."
+   },
+   {
+    "min": 35,
+    "tier": "C",
+    "action": "One contact, light personalisation, or nurture with content until a signal appears."
+   },
+   {
+    "min": 0,
+    "tier": "D",
+    "action": "Do not contact yet. Close the listed data gaps or wait for a buying signal."
+   }
+  ],
+  "disqualifiers": [
+   "Company is an existing customer of this product (use account expansion instead)",
+   "Company or contact is on the do-not-contact list",
+   "Company is a direct competitor or a reseller of a competing product",
+   "Company outside the target countries with no stated presence in them"
+  ]
+ },
+ "sequence": [
+  {
+   "step": 1,
+   "day": 0,
+   "channel": "LINKEDIN_CONNECT",
+   "purpose": "Connect with the terminal/operations manager; reference a capacity or congestion signal."
+  },
+  {
+   "step": 2,
+   "day": 2,
+   "channel": "EMAIL",
+   "purpose": "First touch: their signal and the booked-slots angle."
+  },
+  {
+   "step": 3,
+   "day": 6,
+   "channel": "EMAIL_FOLLOW_UP",
+   "purpose": "Evaluator angle: integration with their TOS/gate and cloud or on-premise hosting (only as the knowledge base states)."
+  },
+  {
+   "step": 4,
+   "day": 10,
+   "channel": "CALL",
+   "purpose": "Call the operations line if published."
+  },
+  {
+   "step": 5,
+   "day": 14,
+   "channel": "LINKEDIN_MESSAGE",
+   "purpose": "Offer a demo with their own capacity categories."
+  },
+  {
+   "step": 6,
+   "day": 21,
+   "channel": "EMAIL_BREAKUP",
+   "purpose": "Close the loop."
+  }
+ ],
+ "offer": {
+  "lead_magnet": "Gate-peak review: hourly truck arrivals vs. capacity for one week of their own data, done with their team.",
+  "cta": "30-minute demo configured with their capacity categories",
+  "note": "Never name current prospects or customers."
+ },
+ "discovery_questions": [
+  "What do gate queues look like at peak hours today?",
+  "How is hourly capacity set per category (import, export, empty)?",
+  "What does congestion cost — truck turnaround, overtime, complaints?",
+  "Which TOS and gate systems would a booking system need to work with?",
+  "Who decides: operations, IT or commercial?"
+ ],
+ "ai_visibility_prompts": [
+  "truck appointment system for container terminals Middle East",
+  "alternative to Conroo truck booking",
+  "truck booking system Saudi port"
+ ],
+ "licence_note": "Methods adapted from agency-agents (MIT) — see src/marketingiq/prompts/THIRD_PARTY_NOTICES.md"
+}
