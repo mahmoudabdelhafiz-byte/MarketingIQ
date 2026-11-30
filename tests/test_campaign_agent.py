@@ -168,10 +168,12 @@ def test_full_run_stops_for_approval_then_sends_in_working_hours(session, no_res
     svc.approve(run.id, seeded["relationship"].id, subject="Edited subject")
     assert run.items[0]["status"] == "APPROVED" and run.status == AgentRunStatus.COMPLETED
     send = session.get(ScheduledSend, run.items[0]["scheduled_send_id"])
-    assert send.send_at == datetime(2026, 11, 30, 5, 30, tzinfo=UTC)  # 09:30 Dubai
+    assert send.send_at.replace(tzinfo=UTC) == datetime(
+        2026, 11, 30, 5, 30, tzinfo=UTC
+    )  # Dubai 09:30
     assert sender.calls == []  # nothing goes out before its time
 
-    later = send.send_at + timedelta(minutes=1)
+    later = datetime(2026, 11, 30, 5, 31, tzinfo=UTC)
     counts = send_due(session, OutboundSenderRegistry([sender]), LINKS, later, organization_id=None)
     assert counts == {"sent": 1, "failed": 0}
     assert len(sender.calls) == 1 and sender.calls[0].subject == "Edited subject"
@@ -187,7 +189,7 @@ def test_saudi_recipient_needs_a_lawful_basis_at_approval(session, no_research):
     svc.advance(run.id)
     svc.advance(run.id)
     assert no_research[0]["allow_provider_credits"] is False
-    assert "credit budget" in run.items[0]["note"] or run.items[0]["status"] == "DRAFT_READY"
+    assert any("credit budget is used up" in e["text"] for e in run.events)
     assert run.items[0]["needs_lawful_basis"] is True
     with pytest.raises(ConflictError, match="AGENT_LAWFUL_BASIS_REQUIRED"):
         svc.approve(run.id, seeded["relationship"].id)
