@@ -67,6 +67,12 @@
 
   Object.assign(FRIENDLY_ERRORS, {
     PLAYBOOK_NOT_FOUND: "No playbook matches this product yet (playbooks exist for CardIQ, TechSelectAI, Unifyri, AttendanceIQ, ManpowerIQ, CCTVIQ, Yardsyncs, PortSyncs and Terminal Intelligence).",
+    AGENT_PRODUCT_REQUIRED: "Pick the product, or name it in the instruction (for example \"for CardIQ\").",
+    AGENT_COUNT_OUT_OF_RANGE: "Ask for between 1 and 10 companies per run.",
+    AGENT_BUDGET_OUT_OF_RANGE: "The credit budget must be between 0 and 100.",
+    AGENT_LAWFUL_BASIS_REQUIRED: "This person is in Saudi Arabia or Egypt: choose the lawful basis and say how it was obtained before approving.",
+    AGENT_ITEM_NOT_WAITING: "This email was already decided.",
+    AGENT_SEND_ALREADY_PROCESSED: "This email was already sent or cancelled.",
     OUTBOUND_CONSENT_REQUIRED: "This company is in a country where marketing email needs the person's consent (PDPL). Record the lawful basis in the send dialog, or record consent on the Playbook tab first.",
     STEP_BLOCKED: "This step is blocked (see the reason). Record consent first, or skip it.",
     STEP_ALREADY_CLOSED: "This step is already done or skipped.",
@@ -120,6 +126,7 @@
     "NOT_CONFIGURED",
     "DRAFT", "PARTIAL", "PENDING", "RUNNING", "NEEDS_MORE_RESEARCH", "NURTURE", "STALE", "RISKY",
     "ACCEPT_ALL", "C", "READY", "CONFLICTED", "UNVERIFIABLE", "PARTIAL_MATCH", "UNKNOWN",
+    "DRAFT_READY", "WAITING_APPROVAL", "QUEUED", "RESEARCHED",
   ]);
   const BAD = new Set([
     "FAILED", "REJECTED", "INVALID", "NOT_QUALIFIED", "LOST", "D", "ARCHIVED", "not_configured",
@@ -232,14 +239,14 @@
     return `${Math.round(n <= 1 ? n * 100 : n)}%`;
   }
 
-  function badge(value) {
+  function badge(value, label) {
     const text = value === null || value === undefined ? "—" : String(value);
     let tone = "";
     if (GOOD.has(text)) tone = "good";
     else if (WARN.has(text)) tone = "warn";
     else if (BAD.has(text)) tone = "bad";
     else if (INFO.has(text)) tone = "info";
-    return h("span", { class: `badge ${tone}`, title: text }, humanize(text));
+    return h("span", { class: `badge ${tone}`, title: text }, label || humanize(text));
   }
 
   // NEEDS_MORE_RESEARCH -> "Needs more research"; abbreviations such as AI or SMTP stay as they are.
@@ -650,6 +657,7 @@
           { class: "nav" },
           group("Today"),
           link("#/dashboard", "Overview", "dashboard"),
+          link("#/agent", "Campaign agent", "agent"),
           link("#/replies", "Replies", "replies"),
           link("#/follow-ups", "Follow-ups", "follow-ups"),
           group("Pipeline"),
@@ -697,6 +705,8 @@
     [/^#\/companies$/, "companies", () => viewCompanies()],
     [/^#\/companies\/([^/]+)(?:\/([a-z]+))?$/, "companies", (m) => viewCompany(m[1], m[2] || "overview")],
     [/^#\/automation$/, "automation", () => viewAutomation()],
+    [/^#\/agent$/, "agent", () => viewAgent()],
+    [/^#\/agent\/([^/]+)$/, "agent", (m) => viewAgentRun(m[1])],
     [/^#\/insights$/, "insights", () => viewInsights()],
     [/^#\/suppressions$/, "suppressions", () => viewSuppressions()],
     [/^#\/follow-ups$/, "follow-ups", () => viewFollowUps()],
@@ -3670,6 +3680,209 @@
         { empty: "No runs yet." },
       ),
     ]);
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Campaign agent: instruction -> discovered, researched companies -> drafts for approval
+
+  const AGENT_ITEM_LABELS = {
+    QUEUED: "Waiting",
+    RESEARCHED: "Researched",
+    DRAFT_READY: "Needs your approval",
+    APPROVED: "Approved, scheduled",
+    SENT: "Sent",
+    REJECTED: "Rejected",
+    SKIPPED: "Skipped",
+  };
+  const AGENT_RUN_LABELS = {
+    RUNNING: "Working",
+    WAITING_APPROVAL: "Waiting for your approval",
+    COMPLETED: "Done",
+    FAILED: "Stopped",
+    CANCELLED: "Cancelled",
+  };
+
+  async function viewAgent() {
+    const [productList, runs] = await Promise.all([products(true), get("/agent/runs")]);
+    const active = productList.filter((p) => p.status === "ACTIVE");
+    const instruction = h("textarea", { rows: 2, maxlength: 2000, placeholder: "Contact 5 companies for CardIQ Identity in Saudi Arabia" });
+    const productPick = select([{ value: "", label: "From the instruction" }, ...active.map((p) => ({ value: p.id, label: p.name }))]);
+    const count = input({ type: "number", min: 1, max: 10, placeholder: "From the instruction (default 5)" });
+    const budget = input({ type: "number", min: 0, max: 100, value: 20 });
+    const understood = h("p", { class: "muted small" });
+    let timer = null;
+    instruction.oninput = () => {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        if (!instruction.value.trim()) return void (understood.textContent = "");
+        const r = await soft(post("/agent/interpret", { instruction: instruction.value }), null);
+        if (!r) return;
+        understood.textContent = `Understood: ${r.count || 5} companies · ${r.product_name || "product not recognised, pick one"} · ${r.countries.length ? r.countries.join(", ") : "playbook countries"}`;
+      }, 400);
+    };
+    const startBtn = h("button", { class: "btn primary" }, "Start");
+    startBtn.onclick = () => run(startBtn, async () => {
+      if (!instruction.value.trim()) throw new Error("Write what the agent should do.");
+      const body = { instruction: instruction.value.trim(), credit_budget: Number(budget.value || 0) };
+      if (productPick.value) body.product_id = productPick.value;
+      if (count.value) body.count = Number(count.value);
+      const created = await post("/agent/runs", body);
+      location.hash = `#/agent/${created.id}`;
+    });
+    return h("div", null,
+      pageHead("Campaign agent", "Tell the agent what to do. It finds companies, researches them, finds decision makers and drafts emails. Nothing is sent until you approve each email."),
+      h("div", { class: "card" },
+        field("Instruction", instruction),
+        understood,
+        h("div", { class: "row" },
+          field("Product", productPick),
+          field("Number of companies", count),
+          field("Paid credit budget", budget, "Hunter and email-check credits this run may use; 0 = free sources only."),
+        ),
+        h("div", { class: "row" }, startBtn),
+      ),
+      h("div", { class: "card" },
+        h("h2", null, "Runs"),
+        table(
+          [
+            { label: "Instruction", render: (r) => h("a", { href: `#/agent/${r.id}` }, r.instruction) },
+            { label: "Status", render: (r) => badge(r.status, AGENT_RUN_LABELS[r.status]) },
+            { label: "Progress", render: (r) => Object.entries(r.counts).map(([k, n]) => `${AGENT_ITEM_LABELS[k] || k}: ${n}`).join(" · ") || "—" },
+            { label: "Credits", render: (r) => `${r.credits_used} / ${r.credit_budget}` },
+            { label: "Started", render: (r) => fmtDate(r.created_at) },
+          ],
+          runs,
+          { empty: "No runs yet." },
+        ),
+      ),
+    );
+  }
+
+  async function viewAgentRun(runId) {
+    const renderId = state.renderId;
+    const root = h("div");
+    let data = await get(`/agent/runs/${runId}`);
+    const alive = () => state.renderId === renderId;
+
+    const draw = () => {
+      clear(root);
+      const cancelBtn = h("button", { class: "btn small" }, "Cancel run");
+      cancelBtn.onclick = () => run(cancelBtn, async () => {
+        if (!confirm("Cancel this run? Scheduled emails that have not gone out will not be sent.")) return;
+        data = await post(`/agent/runs/${runId}/cancel`, {});
+        draw();
+      });
+      const working = data.status === "RUNNING";
+      append(root, [
+        pageHead(data.instruction, `${AGENT_RUN_LABELS[data.status] || data.status} · ${data.credits_used} of ${data.credit_budget} paid credits used`,
+          ["RUNNING", "WAITING_APPROVAL"].includes(data.status) ? [cancelBtn] : null,
+          [h("a", { href: "#/agent" }, "Campaign agent")]),
+        working ? h("div", { class: "card" }, h("p", null, "The agent is working. Keep this page open, or come back later; it continues in the background when the hosting schedule is set up.")) : null,
+        data.error ? h("div", { class: "card error" }, data.error) : null,
+        ...data.items.filter((i) => i.status === "DRAFT_READY").map(approvalCard),
+        h("div", { class: "card" },
+          h("h2", null, "Companies"),
+          table(
+            [
+              { label: "Company", render: (i) => h("div", null, h("a", { href: `#/companies/${i.relationship_id}` }, i.company), h("div", { class: "muted small" }, i.domain || "")) },
+              { label: "Why it was picked", render: (i) => h("div", { class: "small" }, i.found_because || "—", (i.source_urls || []).length ? h("div", null, i.source_urls.map((u, n) => h("a", { href: u, target: "_blank", rel: "noopener noreferrer", style: "margin-right:8px" }, `source ${n + 1}`))) : null) },
+              { label: "Person", render: (i) => (i.contact_name ? h("div", null, i.contact_name, h("div", { class: "muted small" }, `${i.contact_title || ""}${i.email ? " · " + i.email : ""}`)) : "—") },
+              { label: "Score", render: (i) => (i.score != null ? h("span", null, `${i.score} `, badge(i.tier)) : "—") },
+              { label: "Status", render: (i) => h("div", null, badge(i.status, AGENT_ITEM_LABELS[i.status]), i.send_at && i.status === "APPROVED" ? h("div", { class: "muted small" }, `Sends ${fmtDate(i.send_at)}`) : null, i.note ? h("div", { class: "muted small" }, i.note) : null, i.status === "APPROVED" ? cancelSendBtn(i) : null) },
+            ],
+            data.items,
+            { empty: working ? "Searching for companies…" : "No companies." },
+          ),
+        ),
+        h("div", { class: "card" },
+          h("h2", null, "What the agent did"),
+          h("ul", { class: "agent-log" }, data.events.map((e) => h("li", null, h("span", { class: "muted small" }, fmtDate(e.at), " "), e.text))),
+        ),
+      ]);
+    };
+
+    const cancelSendBtn = (item) => {
+      const b = h("button", { class: "btn small" }, "Cancel send");
+      b.onclick = () => run(b, async () => {
+        data = await post(`/agent/runs/${runId}/items/${item.relationship_id}/cancel-send`, {});
+        draw();
+      }, "Send cancelled");
+      return b;
+    };
+
+    const approvalCard = (item) => {
+      const subject = input({ value: item.subject || "", maxlength: 255 });
+      const body = h("textarea", { rows: 12, maxlength: 20000, dir: item.language === "ar" ? "rtl" : "auto" });
+      body.value = item.body || "";
+      const basis = select([
+        { value: "", label: "Choose…" },
+        { value: "CONSENT", label: "The person agreed to receive this" },
+        { value: "EXISTING_RELATIONSHIP", label: "Existing customer or partner" },
+        { value: "LEGAL_REVIEWED", label: "Other basis confirmed by counsel" },
+      ]);
+      const source = input({ maxlength: 500, placeholder: "How and when, e.g. \"Asked for details on LinkedIn, 1 Dec\"" });
+      const approveBtn = h("button", { class: "btn primary" }, "Approve and schedule");
+      approveBtn.onclick = () => run(approveBtn, async () => {
+        const payload = { subject: subject.value, body: body.value };
+        if (item.needs_lawful_basis) {
+          if (!basis.value || !source.value.trim()) throw new Error("Choose the lawful basis and say how it was obtained.");
+          payload.lawful_basis = basis.value;
+          payload.lawful_basis_source = source.value.trim();
+        }
+        data = await post(`/agent/runs/${runId}/items/${item.relationship_id}/approve`, payload);
+        draw();
+      }, "Approved. It will be sent in the recipient's working hours.");
+      const rejectBtn = h("button", { class: "btn" }, "Reject");
+      rejectBtn.onclick = () => run(rejectBtn, async () => {
+        const reason = prompt("Why? (optional, helps the next drafts)") || "";
+        data = await post(`/agent/runs/${runId}/items/${item.relationship_id}/reject`, { reason });
+        draw();
+      });
+      return h("div", { class: "card approval" },
+        h("div", { class: "row spread" },
+          h("h2", null, `${item.company} → ${item.contact_name || "decision maker"}`),
+          h("span", null, `Score ${item.score} `, badge(item.tier)),
+        ),
+        h("p", { class: "muted small" }, `${item.contact_title || ""}${item.email ? " · " + item.email : ""}${item.country ? " · " + item.country : ""}`),
+        (item.signals || []).length
+          ? h("ul", { class: "small" }, item.signals.map((sg) => h("li", null, `${sg.label}: “${sg.quote}” `, sg.url ? h("a", { href: sg.url, target: "_blank", rel: "noopener noreferrer" }, "source") : null)))
+          : h("p", { class: "muted small" }, "No recent buying signal on their website; the email relies on the company profile."),
+        field("Subject", subject),
+        field("Email", body, "The unsubscribe link and your signature are added when it is sent."),
+        item.needs_lawful_basis
+          ? h("div", { class: "row" }, field("Lawful basis (Saudi/Egypt PDPL)", basis), field("How and when it was obtained", source))
+          : null,
+        h("div", { class: "row" }, approveBtn, rejectBtn),
+      );
+    };
+
+    const loop = async () => {
+      while (alive() && location.hash === `#/agent/${runId}`) {
+        if (data.status === "RUNNING") {
+          try {
+            data = await post(`/agent/runs/${runId}/advance`, {});
+          } catch (error) {
+            toast(error.message, true);
+            await new Promise((r) => setTimeout(r, 15000));
+          }
+          if (!document.activeElement || !root.contains(document.activeElement)) draw();
+        } else {
+          // keep scheduled sends moving while the page is open
+          await new Promise((r) => setTimeout(r, 60000));
+          if (!(alive() && location.hash === `#/agent/${runId}`)) break;
+          if (data.status === "WAITING_APPROVAL" || data.items.some((i) => i.status === "APPROVED")) {
+            const next = await soft(post(`/agent/runs/${runId}/advance`, {}), null);
+            if (next && (!document.activeElement || !root.contains(document.activeElement))) {
+              data = next;
+              draw();
+            }
+          } else break;
+        }
+      }
+    };
+    draw();
+    setTimeout(loop, 300);
+    return root;
   }
 
   async function viewAutomation() {
