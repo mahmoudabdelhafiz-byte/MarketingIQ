@@ -169,3 +169,23 @@ uvicorn 'marketingiq.api.production:create_production_app' --factory
 ```
 
 The Passenger adapter exists specifically for WSGI-only shared-hosting environments.
+
+## Product name, domain and homepage
+
+The public homepage is served at `/` and the signed-in app at `/app` (old `/#/...` links are
+forwarded). The product's identity comes from settings, so renaming the product or moving it to
+its own domain needs no code change. Add any of these in cPanel "Setup Python App", then Restart:
+
+| Setting | Default | Used for |
+|---|---|---|
+| `APP_NAME` | `MarketingIQ` | Name on the homepage, sign-in, sidebar and page titles |
+| `APP_TAGLINE` | `The outbound agent that does its homework` | Page title and footer |
+| `APP_OWNER` | `Barmageyat` | "A product of …" and the copyright line |
+| `APP_OWNER_URL` | `https://barmageyat.net` | Owner link in the footer |
+| `APP_CONTACT_URL` | `https://barmageyat.net/get-in-touch/` | "Request access" buttons (`https://` or `mailto:`) |
+| `APP_PRIVACY_URL` | `https://barmageyat.net/privacy/` | Privacy link in the footer |
+| `MARKETINGIQ_PUBLIC_URL` | — | The public address; also used in unsubscribe links |
+
+When moving to a new domain: point the domain at the app in cPanel, update
+`MARKETINGIQ_PUBLIC_URL` (unsubscribe links in emails already sent keep working only while the
+old address still reaches the app, so keep the old subdomain pointing here or redirecting).

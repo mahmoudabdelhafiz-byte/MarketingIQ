@@ -15,13 +15,42 @@ def _client(tmp_path) -> TestClient:
     return TestClient(create_app(url, SECRET))
 
 
-def test_root_serves_the_operator_interface(tmp_path):
+def test_root_serves_the_public_homepage(tmp_path):
     client = _client(tmp_path)
 
     page = client.get("/")
     assert page.status_code == 200
     assert page.headers["content-type"].startswith("text/html")
+    assert "/static/home.js" in page.text and "MarketingIQ" in page.text
+    assert "{{" not in page.text
+    assert 'href="/app"' in page.text
+    home = client.get("/static/home.js").text
+    assert "innerHTML" not in home and 'location.replace("/app"' in home
+    assert client.get("/static/home.css").status_code == 200
+
+
+def test_brand_comes_from_settings(tmp_path, monkeypatch):
+    monkeypatch.setenv("APP_NAME", "Leadwise <b>")
+    monkeypatch.setenv("APP_OWNER", "Acme Holding")
+    monkeypatch.setenv("APP_CONTACT_URL", "javascript:alert(1)")
+    client = _client(tmp_path)
+
+    home = client.get("/").text
+    assert "Leadwise &lt;b&gt;" in home and "MarketingIQ" not in home
+    assert "Acme Holding" in home
+    assert "javascript:" not in home  # unsafe links fall back to the default
+    app_page = client.get("/app").text
+    assert '<meta name="app-name" content="Leadwise &lt;b&gt;"' in app_page
+
+
+def test_app_path_serves_the_operator_interface(tmp_path):
+    client = _client(tmp_path)
+
+    page = client.get("/app")
+    assert page.status_code == 200
+    assert page.headers["content-type"].startswith("text/html")
     assert "/static/app.js" in page.text
+    assert "{{" not in page.text
 
     script = client.get("/static/app.js")
     assert script.status_code == 200
