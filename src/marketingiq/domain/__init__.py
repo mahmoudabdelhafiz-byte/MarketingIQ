@@ -2,6 +2,7 @@
 
 from sqlalchemy import CheckConstraint
 
+from marketingiq.domain.agent import AgentRun, ScheduledSend  # noqa: F401,E402
 from marketingiq.domain.models import *  # noqa: F403
 from marketingiq.domain.models import Base
 from marketingiq.domain.outreach_plans import ContactConsent, OutreachSequenceStep  # noqa: F401

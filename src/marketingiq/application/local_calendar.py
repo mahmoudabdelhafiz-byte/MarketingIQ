@@ -106,3 +106,32 @@ def skipped_reasons(earliest: date, chosen: date, country: str | None) -> list[s
             reasons.append(f"{day.isoformat()}: last ten days of Ramadan")
         day += timedelta(days=1)
     return sorted(set(reasons))
+
+
+DEFAULT_SEND_ZONE = "Asia/Riyadh"
+
+
+def next_send_time(now: datetime, country: str | None) -> datetime:
+    """The next moment inside the recipient's send window on a workable local day (UTC).
+
+    Window: 09:30-11:30 local, or 10:00-13:00 in Ramadan. A time inside today's window
+    sends now; otherwise the window's start on the next workable day.
+    """
+    from datetime import UTC, time
+
+    zone_name = TIMEZONES.get((country or "").upper(), DEFAULT_SEND_ZONE)
+    try:
+        zone = ZoneInfo(zone_name)
+    except ZoneInfoNotFoundError:
+        zone = ZoneInfo("UTC")
+    local_now = now.astimezone(zone)
+    day = local_now.date()
+    for _ in range(60):
+        info = next_outreach_day(day, country)
+        start, end = (time(10, 0), time(13, 0)) if info.ramadan else (time(9, 30), time(11, 30))
+        window_start = datetime.combine(info.day, start, tzinfo=zone)
+        window_end = datetime.combine(info.day, end, tzinfo=zone)
+        if local_now < window_end:
+            return max(local_now, window_start).astimezone(UTC)
+        day = info.day + timedelta(days=1)
+    return now

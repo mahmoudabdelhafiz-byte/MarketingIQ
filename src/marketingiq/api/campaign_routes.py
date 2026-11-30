@@ -7,6 +7,7 @@ from fastapi import Depends, FastAPI
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from marketingiq.api.agent_routes import register_agent_routes
 from marketingiq.api.ai_campaign_routes import register_ai_campaign_routes
 from marketingiq.api.automation_policy_routes import register_automation_policy_routes
 from marketingiq.api.contact_import_routes import register_contact_import_routes
@@ -176,6 +177,7 @@ def register_campaign_routes(
         session_dependency,
         lambda: app.state.provider_registry,
     )
+    register_agent_routes(app, prefix, tenant_dependency, session_dependency)
 
 
 def _campaign_draft_output(item, svc: CampaignDraftService) -> dict[str, Any]:
