@@ -1217,3 +1217,341 @@ pre.draft { white-space: pre-wrap; word-break: break-word; font: inherit; margin
   @keyframes agent-pulse { 50% { opacity: 0.35; } }
 }
 .warn-note { color: var(--warn); background: var(--warn-soft); padding: 6px 10px; border-radius: var(--radius); }
+
+/* =========================================================================================
+   Harbour Night theme (shared with the owner's website): navy, steel blue, cream, signal
+   orange. Display type Instrument Serif; text Archivo, with IBM Plex Sans Arabic for Arabic.
+   Fonts are self-hosted (SIL Open Font License: fonts/OFL-*.txt).
+   ========================================================================================= */
+@font-face {
+  font-family: "Archivo";
+  src: url("fonts/archivo-var.woff") format("woff");
+  font-weight: 400 800;
+  font-stretch: 62% 100%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("fonts/instrument-serif-regular.woff") format("woff");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("fonts/instrument-serif-italic.woff") format("woff");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+:root {
+  --navy: #061d3d;
+  --navy-2: #0a2748;
+  --navy-3: #05172f;
+  --navy-line: #1d3a66;
+  --steel: #afcee3;
+  --cream: #fcfaf5;
+  --orange: #f58220;
+  --orange-hover: #ffa14f;
+
+  --bg: #f6f3ec;
+  --surface: #fffdf9;
+  --surface-2: #f1ede3;
+  --border: #e4ddcf;
+  --text: #0e2240;
+  --muted: #55657c;
+  --primary: #b4560a;
+  --primary-ink: #061d3d;
+  --primary-soft: #fcebd9;
+  --signal: #f58220;
+  --signal-ink: #061d3d;
+  --signal-soft: #fdeedd;
+  --radius: 12px;
+  --shadow: 0 1px 2px rgba(6, 29, 61, 0.04), 0 8px 24px -16px rgba(6, 29, 61, 0.18);
+  --font: "Archivo", "Plex Arabic", -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", sans-serif;
+  --display: "Instrument Serif", Georgia, "Times New Roman", serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #05172f;
+    --surface: #0a2748;
+    --surface-2: #0d2f57;
+    --border: #1d3a66;
+    --text: #fcfaf5;
+    --muted: #a9bdd2;
+    --primary: #f58220;
+    --primary-ink: #061d3d;
+    --primary-soft: #2b2a2a;
+    --signal-soft: #3a2a17;
+  }
+}
+
+html,
+body {
+  font-size: 14.5px;
+  font-stretch: 100%;
+}
+
+h1,
+.page-head h1 {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(30px, 2.4vw + 14px, 40px);
+  line-height: 1.05;
+  letter-spacing: -0.005em;
+}
+
+h2 {
+  font-weight: 650;
+  font-stretch: 92%;
+  letter-spacing: 0;
+}
+
+a {
+  color: var(--primary);
+}
+
+::selection {
+  background: rgba(245, 130, 32, 0.28);
+}
+
+:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 2px;
+}
+
+/* Sidebar: the navy quay */
+.sidebar {
+  background: var(--navy);
+  color: #c9d8e6;
+  border-right: 1px solid var(--navy-line);
+  padding: 22px 14px;
+}
+.sidebar .brand {
+  color: var(--cream);
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 24px;
+  letter-spacing: 0.005em;
+  text-decoration: none;
+  padding: 0 10px 20px;
+}
+.sidebar .brand img {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px rgba(175, 206, 227, 0.2);
+}
+.nav-group {
+  color: #7f99b3;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.nav a {
+  color: #c9d8e6;
+  border-radius: 8px;
+  transition: background-color 0.15s, color 0.15s;
+}
+.nav a:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--cream);
+}
+.nav a.active {
+  background: rgba(245, 130, 32, 0.12);
+  color: var(--cream);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--orange);
+}
+.count {
+  background: var(--orange);
+  color: var(--navy);
+}
+.sidebar .who {
+  border-top: 1px solid var(--navy-line);
+  color: #8fa9c0;
+}
+.sidebar .who strong {
+  color: var(--cream);
+}
+.sidebar .who a {
+  color: var(--orange);
+}
+.sidebar select {
+  background: var(--navy-2);
+  color: var(--cream);
+  border-color: var(--navy-line);
+}
+
+/* Main canvas */
+.main {
+  padding: 34px 44px 80px;
+}
+.page-head {
+  margin-bottom: 26px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+.page-head .sub {
+  font-size: 14.5px;
+}
+.crumbs a {
+  color: var(--muted);
+}
+
+.card {
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px 22px;
+}
+.card h2 {
+  font-size: 17px;
+}
+
+th {
+  background: var(--surface-2);
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 11.5px;
+  letter-spacing: 0.03em;
+}
+tr.clickable:hover td {
+  background: var(--signal-soft);
+}
+
+.btn {
+  border-radius: 8px;
+  font-weight: 600;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s, transform 0.1s;
+}
+.btn:active {
+  transform: translateY(1px);
+}
+.btn.primary {
+  background: var(--orange);
+  border-color: var(--orange);
+  color: var(--navy);
+}
+.btn.primary:hover {
+  background: var(--orange-hover);
+  border-color: var(--orange-hover);
+  filter: none;
+}
+
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="number"],
+input[type="search"],
+input[type="date"],
+input:not([type]),
+select,
+textarea {
+  border-radius: 8px;
+}
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 3px rgba(245, 130, 32, 0.18);
+  outline: none;
+}
+
+.badge {
+  border-radius: 999px;
+  padding: 1px 9px;
+}
+
+.stat .value,
+.figures .value,
+.kpis .stat .value {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 34px;
+  letter-spacing: 0;
+}
+
+.tabs a.active {
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--orange);
+}
+
+.toast {
+  background: var(--navy);
+  color: var(--cream);
+  border-radius: 10px;
+}
+
+.modal {
+  border-radius: 14px;
+}
+
+/* Sign-in: navy harbour with a cream card */
+.login-wrap {
+  background:
+    radial-gradient(900px 420px at 80% -10%, rgba(175, 206, 227, 0.14), transparent 60%),
+    radial-gradient(700px 380px at 0% 110%, rgba(245, 130, 32, 0.12), transparent 60%),
+    var(--navy);
+}
+.login-card {
+  width: min(420px, 100%);
+  padding: 30px 32px;
+  background: var(--cream);
+  color: #0e2240;
+  border-color: transparent;
+  box-shadow: 0 30px 60px -30px rgba(3, 14, 33, 0.7);
+}
+.login-card .brand {
+  color: #0e2240;
+  text-decoration: none;
+  font-family: var(--display);
+  font-size: 24px;
+  font-weight: 400;
+  padding: 0 0 18px;
+}
+.login-card .login-title {
+  font-size: 36px;
+  margin-bottom: 4px;
+}
+.login-card .muted {
+  color: #55657c;
+}
+.login-card input {
+  background: #fff;
+  color: #0e2240;
+}
+.login-card .btn.primary {
+  width: 100%;
+  justify-content: center;
+  padding: 10px 14px;
+  margin-top: 6px;
+}
+
+/* Public pages (unsubscribe) */
+body.public {
+  background: var(--navy);
+}
+.public-card {
+  background: var(--cream);
+  color: #0e2240;
+  border: 0;
+}
+
+@media (max-width: 900px) {
+  .sidebar {
+    padding: 12px;
+    gap: 4px;
+  }
+  .sidebar .brand {
+    padding: 0 8px 0 4px;
+    font-size: 21px;
+  }
+  .nav-group {
+    display: none;
+  }
+  .main {
+    padding: 20px 16px 60px;
+  }
+}

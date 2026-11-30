@@ -8,6 +8,8 @@
 
 (() => {
   const TOKEN_KEY = "marketingiq.token";
+  const meta = (name, fallback) => document.querySelector(`meta[name="${name}"]`)?.content || fallback;
+  const BRAND = { name: meta("app-name", "MarketingIQ"), tagline: meta("app-tagline", "") };
   const ORG_KEY = "marketingiq.org";
 
   const CRITERION_KINDS = [
@@ -565,8 +567,9 @@
               }
             },
           },
-          h("div", { class: "brand" }, h("img", { src: "/static/favicon.svg", alt: "" }), "MarketingIQ"),
-          h("p", { class: "muted" }, "B2B marketing intelligence. Sign in to continue."),
+          h("a", { class: "brand", href: "/" }, h("img", { src: "/static/favicon.svg", alt: "" }), BRAND.name),
+          h("h1", { class: "login-title" }, "Welcome back"),
+          h("p", { class: "muted" }, `Sign in to ${BRAND.name}.`),
           error,
           field("Email", email),
           field("Password", password),
@@ -652,7 +655,7 @@
       h(
         "aside",
         { class: "sidebar" },
-        h("div", { class: "brand" }, h("img", { src: "/static/favicon.svg", alt: "" }), "MarketingIQ"),
+        h("a", { class: "brand", href: "#/dashboard" }, h("img", { src: "/static/favicon.svg", alt: "" }), BRAND.name),
         h(
           "nav",
           { class: "nav" },
@@ -3634,8 +3637,8 @@
           "p",
           { class: "muted small" },
           source === AI_SOURCE
-            ? `On each run, MarketingIQ asks ${sourceName} to research the web (each run counts toward today's AI search limit), keeps only companies backed by a page the search actually read, adds up to the limit of companies you don't have yet, marks them “discovered”, and optionally runs research → fit → qualification on each. Nothing is ever emailed without your approval.`
-            : "On each run, MarketingIQ searches Hunter Discover (free, no credits), adds up to the limit of companies you don't have yet, marks them “discovered”, and optionally runs research → fit → qualification on each. Nothing is ever emailed without your approval.",
+            ? `On each run, ${BRAND.name} asks ${sourceName} to research the web (each run counts toward today's AI search limit), keeps only companies backed by a page the search actually read, adds up to the limit of companies you don't have yet, marks them “discovered”, and optionally runs research → fit → qualification on each. Nothing is ever emailed without your approval.`
+            : `On each run, ${BRAND.name} searches Hunter Discover (free, no credits), adds up to the limit of companies you don't have yet, marks them “discovered”, and optionally runs research → fit → qualification on each. Nothing is ever emailed without your approval.`,
         ),
         h("p", { class: "small" }, h("strong", null, "Search with: "), sourceName),
         h("div", { class: "form-grid" }, field("Rule name", name), field("Product", product)),

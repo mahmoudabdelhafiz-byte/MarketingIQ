@@ -6,7 +6,7 @@ from typing import Any
 
 import jwt
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
@@ -54,6 +54,7 @@ from marketingiq.application.unsubscribe import (
     UnsubscribeLinks,
     record_opt_out,
 )
+from marketingiq.branding import load_brand, render_template
 from marketingiq.domain.models import OrganizationMembership, ReviewAction, User
 from marketingiq.infrastructure.database import create_database_engine, create_session_factory
 from marketingiq.infrastructure.email_verifiers import ReoonVerifier, ZeroBounceVerifier
@@ -99,7 +100,7 @@ def create_app(
     sessions = create_session_factory(engine)
     production = environment == "production"
     app = FastAPI(
-        title="MarketingIQ internal API",
+        title=f"{load_brand().name} internal API",
         version="1.0.0",
         docs_url=None if production else "/docs",
         redoc_url=None if production else "/redoc",
@@ -592,12 +593,23 @@ def _register_web_routes(app: FastAPI, session_dependency) -> None:
     if WEB_ROOT.is_dir():
         app.mount("/static", StaticFiles(directory=WEB_ROOT), name="static")
 
-    @app.get("/", include_in_schema=False)
-    def web_app():
-        index = WEB_ROOT / "index.html"
-        if not index.is_file():
+    brand = load_brand()
+
+    def page(name: str):
+        template = WEB_ROOT / name
+        if not template.is_file():
             return JSONResponse({"detail": "Web interface is not installed"}, status_code=404)
-        return FileResponse(index, media_type="text/html")
+        return HTMLResponse(render_template(template, brand))
+
+    @app.get("/", include_in_schema=False)
+    def home_page():
+        """Public product homepage."""
+        return page("home.html")
+
+    @app.get("/app", include_in_schema=False)
+    def web_app():
+        """The signed-in application (single-page interface)."""
+        return page("index.html")
 
     def recipient(token: str):
         links: UnsubscribeLinks | None = app.state.unsubscribe_links
@@ -663,7 +675,8 @@ def _public_page(title: str, body_html: str, status_code: int = 200) -> HTMLResp
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
         f"<title>{html.escape(title)}</title>"
-        "<link rel=\"stylesheet\" href=\"/static/app.css\"></head>"
+        "<link rel=\"stylesheet\" href=\"/static/app.css\">"
+        "<link rel=\"icon\" href=\"/static/favicon.svg\" type=\"image/svg+xml\"></head>"
         "<body class=\"public\"><main class=\"public-card\">"
         f"<h1>{html.escape(title)}</h1>{body_html}</main></body></html>"
     )
