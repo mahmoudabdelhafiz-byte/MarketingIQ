@@ -3877,7 +3877,10 @@
       while (alive() && location.hash === `#/agent/${runId}`) {
         if (data.status === "RUNNING") {
           try {
-            data = await post(`/agent/runs/${runId}/advance`, {});
+            const next = await post(`/agent/runs/${runId}/advance`, {});
+            // During a site restart the server can answer with a page instead of data.
+            if (next && typeof next === "object" && Array.isArray(next.items)) data = next;
+            else await new Promise((r) => setTimeout(r, 15000));
           } catch (error) {
             toast(error.message, true);
             await new Promise((r) => setTimeout(r, 15000));
@@ -3889,7 +3892,7 @@
           if (!(alive() && location.hash === `#/agent/${runId}`)) break;
           if (data.status === "WAITING_APPROVAL" || data.items.some((i) => i.status === "APPROVED")) {
             const next = await soft(post(`/agent/runs/${runId}/advance`, {}), null);
-            if (next && (!document.activeElement || !root.contains(document.activeElement))) {
+            if (next && typeof next === "object" && Array.isArray(next.items) && (!document.activeElement || !root.contains(document.activeElement))) {
               data = next;
               draw();
             }
