@@ -115,7 +115,12 @@ def no_research(monkeypatch):
         calls.append(kwargs)
         return {"stop_reason": "HUMAN_CAMPAIGN_GATE"}
 
+    def fake_step(self, relationship_id, product_id, step, **kwargs):
+        calls.append({"step": step.value, **kwargs})
+        return {"step": step.value}
+
     monkeypatch.setattr(AutomationOrchestrationService, "run_until_gate", fake)
+    monkeypatch.setattr(AutomationOrchestrationService, "execute_step", fake_step)
     return calls
 
 
@@ -154,7 +159,8 @@ def test_full_run_stops_for_approval_then_sends_in_working_hours(session, no_res
 
     svc.advance(run.id)  # research
     assert run.items[0]["status"] == "RESEARCHED"
-    assert no_research[0]["allow_provider_credits"] is True
+    assert no_research[0] == {"step": "RESEARCH_PUBLIC", "allow_provider_credits": True}
+    assert no_research[1]["allow_provider_credits"] is True
     svc.advance(run.id)  # draft
     item = run.items[0]
     assert item["status"] == "DRAFT_READY" and item["draft_id"]
@@ -278,3 +284,28 @@ def test_ai_search_failure_falls_back_to_the_default_source(session):
     assert run.status == AgentRunStatus.RUNNING
     assert [i["domain"] for i in run.items] == ["newco.example"]
     assert any("AI web search failed (NETWORK_ERROR)" in e["text"] for e in run.events)
+
+
+def test_skip_reasons_say_what_is_missing():
+    from types import SimpleNamespace
+
+    from marketingiq.application.campaign_agent import qualification_reason
+
+    gaps = [{"fact_key": "employee_count"}, {"fact_key": "industry"}, {"fact_key": None}]
+    q = SimpleNamespace(status="NEEDS_MORE_RESEARCH", research_gaps=gaps)
+    text = qualification_reason(q, "CardIQ")
+    assert "company size, industry not verified" in text and "Not judged a bad fit" in text
+    assert "Does not fit" in qualification_reason(
+        SimpleNamespace(status="NOT_QUALIFIED", research_gaps=[]), "CardIQ"
+    )
+
+
+def test_small_budget_still_buys_the_company_lookup(session, no_research):
+    seeded = seed(session)
+    svc = agent(session, seeded)
+    run = svc.start("Contact 1 company for CardIQ", credit_budget=5)
+    queue_seeded(run, seeded)
+    svc.advance(run.id)
+    assert no_research[0]["step"] == "RESEARCH_PUBLIC"
+    assert no_research[1]["allow_provider_credits"] is False
+    assert "Paid people search skipped" in run.items[0]["note"]

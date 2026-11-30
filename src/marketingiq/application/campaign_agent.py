@@ -40,6 +40,7 @@ from marketingiq.application.local_calendar import next_send_time
 from marketingiq.application.orchestration import (
     ACTIONABLE_QUALIFICATION_STATUSES,
     AutomationOrchestrationService,
+    OrchestrationStep,
 )
 from marketingiq.application.outbound import OutboundSenderRegistry, OutboundSendService
 from marketingiq.application.playbooks import Playbook, playbook_for_product
@@ -380,21 +381,40 @@ class CampaignAgentService:
         )
 
     def _research(self, run: AgentRun, item: dict, product: Product) -> None:
-        remaining = run.credit_budget - run.credits_used
-        allow = remaining >= CREDITS_PER_COMPANY
-        started = self.now
         rel_id = item["relationship_id"]
-        result = AutomationOrchestrationService(
+        started = self.now
+        orchestration = AutomationOrchestrationService(
             self.session, self.tenant, self.deps.provider_registry
-        ).run_until_gate(rel_id, product.id, allow_provider_credits=allow, max_steps=4)
+        )
+        # Company facts (industry, size, country) decide qualification; the paid company
+        # lookup costs about one credit, so it runs whenever any budget is left.
+        enrich = run.credit_budget - run.credits_used >= 1
+        if enrich:
+            orchestration.execute_step(
+                rel_id,
+                product.id,
+                OrchestrationStep.RESEARCH_PUBLIC,
+                allow_provider_credits=True,
+            )
+        spent = self._credits_since(rel_id, started)
+        # People search and email checks can use up to CREDITS_PER_COMPANY.
+        allow = run.credit_budget - run.credits_used - spent >= CREDITS_PER_COMPANY
+        result = orchestration.run_until_gate(
+            rel_id, product.id, allow_provider_credits=allow, max_steps=4
+        )
         spent = self._credits_since(rel_id, started)
         run.credits_used += spent
         note = (
             f"Research done ({humanize_stop(result.get('stop_reason'))}); "
             f"{spent} paid credit(s) used."
         )
-        if not allow:
+        if not enrich:
             note += " Paid lookups skipped: the run's credit budget is used up."
+        elif not allow:
+            note += (
+                f" Paid people search skipped: it needs up to {CREDITS_PER_COMPANY} credits and "
+                "the budget left is smaller; free sources were used."
+            )
         self._update_item(run, rel_id, status=AgentItemStatus.RESEARCHED, note=note)
         self._event(run, "research", f"{item['company']}: {note}")
 
@@ -402,8 +422,7 @@ class CampaignAgentService:
         rel_id = item["relationship_id"]
         qualification = self._latest_qualification(rel_id, product.id)
         if qualification is None or qualification.status not in ACTIONABLE_QUALIFICATION_STATUSES:
-            status = qualification.status.value if qualification else "not qualified"
-            return self._skip(run, item, f"Not a good fit for {product.name} ({status}).")
+            return self._skip(run, item, qualification_reason(qualification, product.name))
         signals: list[dict] = []
         try:
             public = self.deps.provider_registry.get("PUBLIC_WEB")
@@ -800,6 +819,40 @@ def error_code(error: Exception) -> str:
     if text and len(text) <= 80:
         return f"{type(error).__name__}: {text}"
     return type(error).__name__
+
+
+FACT_LABELS = {
+    "industry": "industry",
+    "employee_count": "company size",
+    "employees": "company size",
+    "country": "country",
+    "headquarters_country": "country",
+}
+
+
+def qualification_reason(qualification, product_name: str) -> str:
+    """Why a company was not drafted, in plain words."""
+
+    if qualification is None:
+        return "Could not be qualified (research did not finish)."
+    status = getattr(qualification.status, "value", qualification.status)
+    if status == "NEEDS_MORE_RESEARCH":
+        missing = []
+        for gap in qualification.research_gaps or []:
+            key = gap.get("fact_key")
+            label = FACT_LABELS.get(key, key.replace("_", " ") if key else None)
+            if label and label not in missing:
+                missing.append(label)
+        detail = f" ({', '.join(missing[:4])} not verified)" if missing else ""
+        return (
+            f"Not enough verified data to qualify for {product_name}{detail}. "
+            "Not judged a bad fit; add the facts on the company page to retry."
+        )
+    if status == "NOT_QUALIFIED":
+        return f"Does not fit the {product_name} profile."
+    if status == "NURTURE":
+        return f"Weak fit for {product_name} for now (nurture)."
+    return f"Not ready for outreach ({status.replace('_', ' ').lower()})."
 
 
 def humanize_stop(reason: str | None) -> str:
