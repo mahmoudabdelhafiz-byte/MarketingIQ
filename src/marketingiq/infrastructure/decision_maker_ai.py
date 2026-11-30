@@ -28,8 +28,9 @@ from marketingiq.infrastructure.llm_clients import (
     build_llm_client,
     extract_json_object,
 )
+from marketingiq.prompts import load_prompt
 
-PROMPT_VERSION = "decision-maker-roles-v1"
+PROMPT_VERSION = load_prompt("decision-maker-roles").ref
 MAX_PAGE_CHARS = 12_000
 
 
@@ -107,16 +108,8 @@ class LLMDecisionMakerClient:
     def resolve_roles(
         self, candidates: list[dict[str, Any]], personas: list[dict[str, Any]]
     ) -> list[dict[str, Any]]:
-        instructions = (
-            "You map job titles to target buyer personas for B2B outreach. Use only the "
-            "title, department and seniority supplied for each candidate; do not assume "
-            "facts about the person or company. For each candidate return: persona (one of "
-            "the supplied persona names, or null), normalized_role (the role in plain words), "
-            "role_match (HIGH = holds the persona's role; MEDIUM = senior in that function "
-            "but a different or narrower role; LOW = junior or supporting role; NONE = "
-            "unrelated), confidence 0-100, and reason: one short sentence citing the title "
-            "words that justify the match. Return every candidate_id exactly once."
-        )
+        prompt = load_prompt("decision-maker-roles")
+        instructions = prompt.system + "\n" + "\n".join(f"- {rule}" for rule in prompt.rules)
         data = self._call(
             instructions,
             {"personas": personas, "candidates": candidates},
@@ -132,13 +125,9 @@ class LLMDecisionMakerClient:
     def extract_people(
         self, company_name: str, page_url: str, page_text: str
     ) -> list[dict[str, Any]]:
-        instructions = (
-            "Extract people named on this company web page together with the job title the "
-            "page gives them. Copy each name and title exactly as written on the page. Only "
-            f"include people the page presents as working at {company_name}. Omit anyone "
-            "without a stated title, anyone described as former, and anyone who is a client, "
-            "partner or testimonial author. Return an empty list if unsure."
-        )
+        section = load_prompt("decision-maker-roles").section("people extraction")
+        instructions = " ".join(section.split())
+        instructions += f" The company is {company_name}."
         data = self._call(
             instructions,
             {"page_url": page_url, "page_text": page_text[:MAX_PAGE_CHARS]},

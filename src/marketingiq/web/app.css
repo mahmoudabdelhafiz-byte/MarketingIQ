@@ -1192,3 +1192,10 @@ input:not([type]) {
     grid-template-columns: minmax(90px, 40%) 1fr 48px;
   }
 }
+
+/* Playbook tab and pipeline health */
+.chip { display: inline-block; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); font-size: 0.85em; margin: 0 6px 6px 0; }
+.criterion { margin-bottom: 6px; }
+.evidence { margin: 2px 0 0 1.2em; padding: 0; }
+.quote { font-style: italic; }
+pre.draft { white-space: pre-wrap; word-break: break-word; font: inherit; margin: 6px 0; padding: 8px; border-radius: 6px; background: var(--surface-2); max-width: 60ch; }

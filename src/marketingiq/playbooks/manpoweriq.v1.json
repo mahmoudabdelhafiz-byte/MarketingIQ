@@ -1,0 +1,202 @@
+{
+ "key": "manpoweriq",
+ "version": 1,
+ "status": "draft-confirm-scope",
+ "product_names": [
+  "ManpowerIQ"
+ ],
+ "summary": "Scope to be confirmed by Barmageyat. Until then, outreach must describe the product only through its MarketingIQ knowledge base; this playbook only defines who to target and what to look for.",
+ "icp": {
+  "countries": [
+   "SA",
+   "AE",
+   "EG"
+  ],
+  "employee_min": 100,
+  "employee_max": null,
+  "segments": [
+   {
+    "id": "manpower_recruitment",
+    "label": "Licensed manpower, recruitment and labour-outsourcing companies",
+    "keywords": [
+     "manpower",
+     "recruitment",
+     "staffing",
+     "outsourcing",
+     "استقدام",
+     "تأجير العمالة",
+     "موارد بشرية",
+     "توظيف"
+    ],
+    "angle": "Taken from the product knowledge base once confirmed.",
+    "angle_ar": ""
+   }
+  ],
+  "committee": [
+   {
+    "role": "economic_buyer",
+    "titles": [
+     "CEO",
+     "Chief Executive",
+     "General Manager",
+     "Managing Director",
+     "Chairman",
+     "Owner",
+     "Founder",
+     "رئيس تنفيذي",
+     "مدير عام",
+     "عضو منتدب",
+     "رئيس مجلس الادارة"
+    ]
+   },
+   {
+    "role": "champion",
+    "titles": [
+     "Operations Director",
+     "Recruitment Director",
+     "Head of Operations",
+     "مدير العمليات",
+     "مدير الاستقدام"
+    ]
+   },
+   {
+    "role": "evaluator",
+    "titles": [
+     "IT Manager",
+     "CIO",
+     "مدير تقنية المعلومات"
+    ]
+   }
+  ]
+ },
+ "signals": [
+  {
+   "id": "manpower_services",
+   "tier": 1
+  },
+  {
+   "id": "new_branch_expansion",
+   "tier": 2
+  },
+  {
+   "id": "workforce_scale",
+   "tier": 2
+  },
+  {
+   "id": "hiring_hr",
+   "tier": 3
+  },
+  {
+   "id": "digital_transformation",
+   "tier": 3
+  }
+ ],
+ "scoring": {
+  "firmographic": {
+   "max": 35,
+   "segment_match": 15,
+   "country_match": 10,
+   "size_match": 10,
+   "size_min": 100,
+   "size_max": null
+  },
+  "signals": {
+   "max": 30,
+   "tier_points": {
+    "1": 15,
+    "2": 10,
+    "3": 5
+   },
+   "stale_after_days": 365
+  },
+  "stakeholders": {
+   "max": 20,
+   "economic_buyer": 8,
+   "champion_or_evaluator": 6,
+   "sendable_email": 6
+  },
+  "engagement": {
+   "max": 15,
+   "replied": 10,
+   "positive_reply": 15,
+   "meeting": 15
+  },
+  "bands": [
+   {
+    "min": 75,
+    "tier": "A",
+    "action": "Multi-thread: economic buyer + champion (and evaluator if found). Fully personalised sequence; seller reviews every step."
+   },
+   {
+    "min": 55,
+    "tier": "B",
+    "action": "Two contacts (buyer + one stakeholder). Signal-based opener, segment angle."
+   },
+   {
+    "min": 35,
+    "tier": "C",
+    "action": "One contact, light personalisation, or nurture with content until a signal appears."
+   },
+   {
+    "min": 0,
+    "tier": "D",
+    "action": "Do not contact yet. Close the listed data gaps or wait for a buying signal."
+   }
+  ],
+  "disqualifiers": [
+   "Company is an existing customer of this product (use account expansion instead)",
+   "Company or contact is on the do-not-contact list",
+   "Company is a direct competitor or a reseller of a competing product",
+   "Company outside the target countries with no stated presence in them"
+  ]
+ },
+ "sequence": [
+  {
+   "step": 1,
+   "day": 0,
+   "channel": "EMAIL",
+   "purpose": "First touch from the knowledge base only, opened with their signal."
+  },
+  {
+   "step": 2,
+   "day": 2,
+   "channel": "LINKEDIN_CONNECT",
+   "purpose": "Connect, no pitch."
+  },
+  {
+   "step": 3,
+   "day": 6,
+   "channel": "EMAIL_FOLLOW_UP",
+   "purpose": "New angle from the knowledge base."
+  },
+  {
+   "step": 4,
+   "day": 11,
+   "channel": "LINKEDIN_MESSAGE",
+   "purpose": "One question about their operations."
+  },
+  {
+   "step": 5,
+   "day": 18,
+   "channel": "EMAIL_BREAKUP",
+   "purpose": "Close the loop."
+  }
+ ],
+ "offer": {
+  "lead_magnet": "To be defined with the product scope.",
+  "cta": "Short conversation",
+  "note": "Do not run outreach until the product scope and knowledge base are confirmed."
+ },
+ "discovery_questions": [
+  "Walk me through how a worker moves from request to deployment today.",
+  "Where do delays or errors happen in that process?",
+  "What do those delays cost you with clients?",
+  "Which systems do you use today?",
+  "Who decides on new operations systems?"
+ ],
+ "ai_visibility_prompts": [
+  "manpower management software Saudi Arabia",
+  "recruitment agency software Arabic"
+ ],
+ "licence_note": "Methods adapted from agency-agents (MIT) — see src/marketingiq/prompts/THIRD_PARTY_NOTICES.md"
+}

@@ -1,0 +1,283 @@
+{
+ "key": "cardiq",
+ "version": 1,
+ "status": "active",
+ "product_names": [
+  "CardIQ",
+  "CardIQ Identity"
+ ],
+ "summary": "Enterprise digital business cards and identity verification: employees' official cards and a public verification hub so customers can check that a person or message really comes from the company.",
+ "icp": {
+  "countries": [
+   "SA",
+   "AE",
+   "EG"
+  ],
+  "employee_min": 200,
+  "employee_max": null,
+  "segments": [
+   {
+    "id": "customer_facing_enterprise",
+    "label": "Customer-facing enterprises with field or sales staff (banks, insurance, telecom, real estate, logistics)",
+    "keywords": [
+     "bank",
+     "insurance",
+     "telecom",
+     "real estate",
+     "logistics",
+     "bank",
+     "تأمين",
+     "بنك",
+     "اتصالات",
+     "عقار",
+     "لوجست"
+    ],
+    "angle": "Customers and partners can verify that an employee, card or message is genuinely from the company, cutting impersonation risk.",
+    "angle_ar": "يستطيع عملاؤكم وشركاؤكم التحقق من أن الموظف أو البطاقة أو الرسالة صادرة فعلاً من شركتكم، مما يقلل مخاطر انتحال الهوية."
+   },
+   {
+    "id": "manpower_recruitment",
+    "label": "Manpower, recruitment and outsourcing companies (frequent fake job-offer scams)",
+    "keywords": [
+     "manpower",
+     "recruitment",
+     "staffing",
+     "outsourcing",
+     "استقدام",
+     "توظيف",
+     "موارد بشرية"
+    ],
+    "angle": "Candidates and clients can check that recruiters and offers are real, protecting the brand from fake job offers.",
+    "angle_ar": "يستطيع المرشحون والعملاء التحقق من أن مسؤولي التوظيف والعروض حقيقية، مما يحمي اسم الشركة من عروض العمل الوهمية."
+   },
+   {
+    "id": "ports_logistics",
+    "label": "Ports, terminals and logistics groups",
+    "keywords": [
+     "port",
+     "terminal",
+     "logistics",
+     "shipping",
+     "ميناء",
+     "موانئ",
+     "محطة"
+    ],
+    "angle": "One controlled, verifiable identity for every employee who deals with customers, hauliers and partners.",
+    "angle_ar": "هوية رقمية موحدة وقابلة للتحقق لكل موظف يتعامل مع العملاء والناقلين والشركاء."
+   },
+   {
+    "id": "charities",
+    "label": "Charities and donation-based organisations",
+    "keywords": [
+     "charity",
+     "foundation",
+     "donation",
+     "non-profit",
+     "جمعية",
+     "خيرية",
+     "تبرع"
+    ],
+    "angle": "Donors can verify official collectors and channels before they give.",
+    "angle_ar": "يستطيع المتبرعون التحقق من المحصلين والقنوات الرسمية قبل التبرع."
+   }
+  ],
+  "committee": [
+   {
+    "role": "economic_buyer",
+    "titles": [
+     "CEO",
+     "Chief Executive",
+     "General Manager",
+     "Managing Director",
+     "Chairman",
+     "Owner",
+     "Founder",
+     "رئيس تنفيذي",
+     "مدير عام",
+     "عضو منتدب",
+     "رئيس مجلس الادارة"
+    ]
+   },
+   {
+    "role": "champion",
+    "titles": [
+     "CHRO",
+     "HR Director",
+     "Head of HR",
+     "Chief People Officer",
+     "مدير الموارد البشرية"
+    ]
+   },
+   {
+    "role": "evaluator",
+    "titles": [
+     "CIO",
+     "CISO",
+     "IT Director",
+     "Head of IT",
+     "Information Security",
+     "مدير تقنية المعلومات",
+     "امن المعلومات"
+    ]
+   },
+   {
+    "role": "user",
+    "titles": [
+     "Marketing Director",
+     "Corporate Communications",
+     "Brand",
+     "مدير التسويق",
+     "الاتصال المؤسسي"
+    ]
+   }
+  ]
+ },
+ "signals": [
+  {
+   "id": "impersonation_warning",
+   "tier": 1
+  },
+  {
+   "id": "leadership_change",
+   "tier": 2
+  },
+  {
+   "id": "new_branch_expansion",
+   "tier": 2
+  },
+  {
+   "id": "hiring_hr",
+   "tier": 2
+  },
+  {
+   "id": "compliance_security",
+   "tier": 2
+  },
+  {
+   "id": "digital_transformation",
+   "tier": 3
+  },
+  {
+   "id": "events_exhibitions",
+   "tier": 3
+  }
+ ],
+ "scoring": {
+  "firmographic": {
+   "max": 35,
+   "segment_match": 15,
+   "country_match": 10,
+   "size_match": 10,
+   "size_min": 200,
+   "size_max": null
+  },
+  "signals": {
+   "max": 30,
+   "tier_points": {
+    "1": 15,
+    "2": 10,
+    "3": 5
+   },
+   "stale_after_days": 365
+  },
+  "stakeholders": {
+   "max": 20,
+   "economic_buyer": 8,
+   "champion_or_evaluator": 6,
+   "sendable_email": 6
+  },
+  "engagement": {
+   "max": 15,
+   "replied": 10,
+   "positive_reply": 15,
+   "meeting": 15
+  },
+  "bands": [
+   {
+    "min": 75,
+    "tier": "A",
+    "action": "Multi-thread: economic buyer + champion (and evaluator if found). Fully personalised sequence; seller reviews every step."
+   },
+   {
+    "min": 55,
+    "tier": "B",
+    "action": "Two contacts (buyer + one stakeholder). Signal-based opener, segment angle."
+   },
+   {
+    "min": 35,
+    "tier": "C",
+    "action": "One contact, light personalisation, or nurture with content until a signal appears."
+   },
+   {
+    "min": 0,
+    "tier": "D",
+    "action": "Do not contact yet. Close the listed data gaps or wait for a buying signal."
+   }
+  ],
+  "disqualifiers": [
+   "Company is an existing customer of this product (use account expansion instead)",
+   "Company or contact is on the do-not-contact list",
+   "Company is a direct competitor or a reseller of a competing product",
+   "Company outside the target countries with no stated presence in them"
+  ]
+ },
+ "sequence": [
+  {
+   "step": 1,
+   "day": 0,
+   "channel": "EMAIL",
+   "purpose": "First touch: open with the strongest signal (e.g. a public fake-offer warning) and the segment angle."
+  },
+  {
+   "step": 2,
+   "day": 2,
+   "channel": "LINKEDIN_CONNECT",
+   "purpose": "Connect without a pitch; reference the same signal or their role."
+  },
+  {
+   "step": 3,
+   "day": 5,
+   "channel": "EMAIL_FOLLOW_UP",
+   "purpose": "New angle: how the verification hub/badge lets their customers check a person or message themselves."
+  },
+  {
+   "step": 4,
+   "day": 9,
+   "channel": "LINKEDIN_MESSAGE",
+   "purpose": "Different stakeholder view: what IT/security would want to see (access control, audit trail) — only what the knowledge base supports."
+  },
+  {
+   "step": 5,
+   "day": 14,
+   "channel": "CALL",
+   "purpose": "Short call to the published switchboard or the contact's business line, if published; else skip."
+  },
+  {
+   "step": 6,
+   "day": 21,
+   "channel": "EMAIL_BREAKUP",
+   "purpose": "Close the loop politely; leave the door open."
+  }
+ ],
+ "offer": {
+  "lead_magnet": "Free 'impersonation check' of the company's public channels: which official pages and contact points customers can verify today (prepared by a person from public pages).",
+  "cta": "15-minute walkthrough of the verification hub",
+  "note": "The 6-month Pro promotion for adding the verification badge may be offered only while it is live; confirm before use."
+ },
+ "discovery_questions": [
+  "How do customers or candidates check today that a message or person really comes from you?",
+  "When a fake offer or impersonation happens, who handles it and how long does it take?",
+  "What does an incident cost you — complaints, refunds, reputation, staff time?",
+  "Who owns employee identity and business cards today: HR, marketing or IT?",
+  "If anyone could verify your staff in seconds, what would change for your sales or recruitment teams?",
+  "Who else would need to agree before you roll out a new identity tool?"
+ ],
+ "ai_visibility_prompts": [
+  "best digital business card platform for companies in Saudi Arabia",
+  "how can customers verify a company employee is real",
+  "CardIQ vs Blinq for enterprises",
+  "digital business cards with Arabic support",
+  "how to stop fake job offers using our company name"
+ ],
+ "licence_note": "Methods adapted from agency-agents (MIT) — see src/marketingiq/prompts/THIRD_PARTY_NOTICES.md"
+}

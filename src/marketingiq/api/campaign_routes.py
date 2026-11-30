@@ -17,6 +17,7 @@ from marketingiq.api.learning_routes import register_learning_routes
 from marketingiq.api.orchestration_routes import register_orchestration_routes
 from marketingiq.api.outbound_routes import register_outbound_routes
 from marketingiq.api.pipeline_routes import register_pipeline_routes
+from marketingiq.api.playbook_routes import register_playbook_routes
 from marketingiq.api.reply_routes import register_reply_routes
 from marketingiq.application.campaigns import CampaignDraftService
 from marketingiq.application.tenant import TenantContext
@@ -145,6 +146,7 @@ def register_campaign_routes(
     register_cost_routes(app, prefix, tenant_dependency, session_dependency)
     register_contact_import_routes(app, prefix, tenant_dependency, session_dependency)
     register_pipeline_routes(app, prefix, tenant_dependency, session_dependency)
+    register_playbook_routes(app, prefix, tenant_dependency, session_dependency)
     register_learning_routes(app, prefix, tenant_dependency, session_dependency)
     register_orchestration_routes(
         app,

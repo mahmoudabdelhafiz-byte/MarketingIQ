@@ -121,7 +121,7 @@ def test_zerobounce_bad_key_is_an_authentication_error():
 # 3. Mail host -------------------------------------------------------------------------------
 def test_mail_host_classification_and_cache():
     assert classify_mx(["aspmx.l.google.com.", "alt1.aspmx.l.google.com."]) == "GOOGLE"
-    assert classify_mx(["maharah-com.mail.protection.outlook.com."]) == "MICROSOFT"
+    assert classify_mx(["alphaco-com.mail.protection.outlook.com."]) == "MICROSOFT"
     assert classify_mx(["mx.barmageyat.net."]) == "OTHER"
     assert classify_mx([]) is None
     calls = []
@@ -138,14 +138,14 @@ def test_mail_host_classification_and_cache():
 # 4. Email patterns --------------------------------------------------------------------------
 def test_pattern_learned_from_known_addresses():
     samples = [
-        Sample("Khaled", "Alsakran", "k.alsakran@maharah.com", "ACCEPT_ALL"),
-        Sample("Mohamed", "Green", "m.green@maharah.com", "ACCEPT_ALL"),
-        Sample("Wathiq", "Yassin", "w.yassin@maharah.com", "UNKNOWN"),
-        Sample("Hashim", "Alhamed", "info@maharah.com", "UNKNOWN"),  # role box: no vote
+        Sample("Karim", "Alsaleh", "k.alsaleh@alphaco.com", "ACCEPT_ALL"),
+        Sample("Maya", "Green", "m.green@alphaco.com", "ACCEPT_ALL"),
+        Sample("Walid", "Younis", "w.younis@alphaco.com", "UNKNOWN"),
+        Sample("Hani", "Alhadi", "info@alphaco.com", "UNKNOWN"),  # role box: no vote
     ]
-    guess = infer_pattern(samples, "maharah.com")
+    guess = infer_pattern(samples, "alphaco.com")
     assert guess.pattern == "{f}.{last}" and guess.people == 3
-    assert guess.predict("Majed", "Al Ghamdi") == "m.alghamdi@maharah.com"
+    assert guess.predict("Mazen", "Al Ghamdi") == "m.alghamdi@alphaco.com"
     assert guess.predict("عبد العزيز", "الكثيري") is None  # no Latin name, no guess
 
 
@@ -153,20 +153,20 @@ def test_pattern_needs_clear_evidence_and_ignores_invalid_or_other_domains():
     one = [Sample("Omar", "Khalid", "omar@x.test", "VALID")]
     assert infer_pattern(one, "x.test") is None  # a single person is not a pattern
     mixed = [
-        Sample("Yosra", "Labidi", "yosra@mueen.com.sa"),
-        Sample("Ali", "Saleh", "alis@mueen.com.sa"),
-        Sample("Arlene", "Andino", "arleneandino@mueen.com.sa"),
-        Sample("Turki", "Anazi", "turki@mueen.com.sa"),
-        Sample("Ahmad", "Sinjab", "ahmad@mueen.com.sa", "INVALID"),
-        Sample("Ahmed", "Othaim", "ahmedo@mueen.com.sa", "INVALID"),
+        Sample("Yara", "Lamir", "yara@betaco.com.sa"),
+        Sample("Ali", "Samir", "alis@betaco.com.sa"),
+        Sample("Arla", "Andrews", "arlaandrews@betaco.com.sa"),
+        Sample("Tamer", "Nabil", "tamer@betaco.com.sa"),
+        Sample("Adel", "Sami", "adel@betaco.com.sa", "INVALID"),
+        Sample("Amr", "Osman", "amro@betaco.com.sa", "INVALID"),
         Sample("Sara", "Ali", "s.ali@other.test", "VALID"),
     ]
-    assert infer_pattern(mixed, "mueen.com.sa") is None  # no pattern explains most of them
+    assert infer_pattern(mixed, "betaco.com.sa") is None  # no pattern explains most of them
     verified = [
-        Sample("Riyadh", "Alromizan", "riyadh@mawarid.com.sa", "VALID"),
-        Sample("Fahad", "Alobisi", "fahad@mawarid.com.sa", "VALID"),
+        Sample("Rami", "Alrashed", "rami@gammaco.com.sa", "VALID"),
+        Sample("Faris", "Alomar", "faris@gammaco.com.sa", "VALID"),
     ]
-    assert infer_pattern(verified, "mawarid.com.sa").pattern == "{first}"
+    assert infer_pattern(verified, "gammaco.com.sa").pattern == "{first}"
     assert render("{f}{l}", "Sara", "Ali") == "sa"
 
 

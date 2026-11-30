@@ -287,3 +287,51 @@ def test_outbound_api_requires_human_approval_and_respects_rbac(tmp_path):
     engine = create_engine(url)
     with Session(engine) as session:
         assert session.scalar(select(OutboundSendAttempt)).status == OutboundSendStatus.SENT
+
+
+def test_saudi_recipient_needs_a_recorded_lawful_basis(session):
+    from marketingiq.domain.outreach_plans import ContactConsent
+
+    seeded = seed_campaign(session)
+    seeded["company"].country_code = "SA"
+    session.flush()
+    sender = FakeSender()
+    outbound = outbound_service(session, seeded, sender)
+    draft, _approval = approved_draft(session, seeded)
+
+    with pytest.raises(ConflictError, match="OUTBOUND_CONSENT_REQUIRED"):
+        outbound.send(
+            seeded["relationship"].id,
+            draft.id,
+            provider_key="SMTP",
+            idempotency_key="consent-key-01",
+        )
+    assert sender.calls == []
+
+    attempt = outbound.send(
+        seeded["relationship"].id,
+        draft.id,
+        provider_key="SMTP",
+        idempotency_key="consent-key-02",
+        lawful_basis="CONSENT",
+        lawful_basis_source="Asked for the overview by email on LinkedIn, 2026-09-14",
+    )
+    assert attempt.status == OutboundSendStatus.SENT
+    consent = session.scalar(select(ContactConsent))
+    assert consent.channel == "EMAIL" and consent.contact_id == seeded["contact"].id
+
+
+def test_non_consent_country_sends_without_a_basis(session, monkeypatch):
+    monkeypatch.setenv("CONSENT_REQUIRED_COUNTRIES", "SA")
+    seeded = seed_campaign(session)
+    seeded["company"].country_code = "EG"
+    session.flush()
+    sender = FakeSender()
+    draft, _approval = approved_draft(session, seeded)
+    attempt = outbound_service(session, seeded, sender).send(
+        seeded["relationship"].id,
+        draft.id,
+        provider_key="SMTP",
+        idempotency_key="consent-key-03",
+    )
+    assert attempt.status == OutboundSendStatus.SENT

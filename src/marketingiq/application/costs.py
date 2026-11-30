@@ -57,6 +57,7 @@ PRICE_FIELDS = (
 )
 MAX_DAYS = 366
 EMAIL_CHECKERS = ("REOON", "ZEROBOUNCE")
+PLAYBOOK_AI_ACTION = "playbook.ai_assist"  # sequences.PLAYBOOK_AI_ACTION
 
 
 def _money(value: Decimal) -> float:
@@ -242,7 +243,9 @@ class CostReportService:
         rows = self.session.scalars(
             select(AuditLog.metadata_json).where(
                 AuditLog.organization_id == org,
-                AuditLog.action.in_((AI_SEARCH_ACTION, REPLY_SUGGESTION_ACTION)),
+                AuditLog.action.in_(
+                    (AI_SEARCH_ACTION, REPLY_SUGGESTION_ACTION, PLAYBOOK_AI_ACTION)
+                ),
                 AuditLog.created_at >= start,
                 AuditLog.created_at < end,
             )

@@ -58,3 +58,17 @@ def test_other_organisation_sees_nothing(session):
     assert data["kpis"]["emails_sent"]["value"] == 0
     assert data["recent"] == []
 
+
+
+def test_pipeline_health_flags_open_deals_without_inventing_velocity(session):
+    sender, seeded, attempt, reply = captured(session)
+    assistant(session, seeded, sender).mark_meeting_booked(reply.id)
+
+    health = service(session, seeded).build(90)["pipeline_health"]
+
+    assert health["open"] == 1
+    deal = health["deals"][0]
+    assert deal["stage"] == "MEETING" and deal["company"]
+    assert "NO_VALUE" in deal["issues"] and "SINGLE_THREADED" in deal["issues"]
+    assert health["issue_counts"]["NO_VALUE"] == 1
+    assert health["velocity"] is None and "5 closed deals" in health["note"]
