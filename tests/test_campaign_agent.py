@@ -256,3 +256,25 @@ def test_run_stops_when_starter_has_no_membership(session):
     session.query(OrganizationMembership).delete()
     svc.advance(run.id)
     assert run.status == AgentRunStatus.FAILED and "no longer" in run.error
+
+
+class BrokenAISearch:
+    key = "AI_WEB_SEARCH"
+    configured = True
+    costs_credits = True
+
+    def discover(self, criteria, offset=0):
+        from marketingiq.infrastructure.ai_discovery import AIDiscoveryError
+
+        raise AIDiscoveryError("NETWORK_ERROR")
+
+
+def test_ai_search_failure_falls_back_to_the_default_source(session):
+    seeded = seed(session)
+    svc = agent(session, seeded, discovery=FakeDiscovery([("newco.example", "NewCo")]))
+    svc.deps.extra_discovery_providers = {"AI_WEB_SEARCH": BrokenAISearch()}
+    run = svc.start("Contact 1 company for CardIQ in UAE", credit_budget=0)
+    svc.advance(run.id)
+    assert run.status == AgentRunStatus.RUNNING
+    assert [i["domain"] for i in run.items] == ["newco.example"]
+    assert any("AI web search failed (NETWORK_ERROR)" in e["text"] for e in run.events)
