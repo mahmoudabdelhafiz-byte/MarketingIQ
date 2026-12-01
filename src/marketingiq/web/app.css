@@ -1567,3 +1567,9 @@ body.public {
 .sig-preview img { max-width: 100%; height: auto; }
 .sig-preview a { color: #1d4ed8; }
 .sig-hint { margin-left: 8px; }
+/* the app's table styles must not leak into a signature */
+.sig-preview table { width: auto; margin: 0; border-collapse: separate; background: none; }
+.sig-preview td, .sig-preview th, .sig-preview tr {
+  padding: 0; border: 0; background: none; font-size: inherit; color: inherit;
+  text-transform: none; letter-spacing: normal; font-weight: inherit; white-space: normal;
+}
