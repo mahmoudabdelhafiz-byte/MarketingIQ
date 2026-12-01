@@ -30,3 +30,45 @@ def test_main_reads_htaccess_from_root(tmp_path, capsys):
     assert "export MARKETINGIQ_PUBLIC_URL=" in capsys.readouterr().out
     with pytest.raises(SystemExit):
         main([str(tmp_path / "missing")])
+
+
+def test_settings_kept_only_in_cpanel_config_are_exported(tmp_path, monkeypatch, capsys):
+    import json
+    import subprocess
+
+    from marketingiq.jobs import print_htaccess_env
+
+    home = tmp_path / "home"
+    app = home / "marketingiq"
+    app.mkdir(parents=True)
+    (app / ".htaccess").write_text("SetEnv DATABASE_URL from-htaccess\n")
+    payload = {
+        "available_versions": {
+            "3.12": {
+                "users": {
+                    "u": {
+                        "applications": {
+                            "marketingiq": {
+                                "env_vars": {
+                                    "DATABASE_URL": "from-cpanel",
+                                    "IMAP_HOST": "mail.example.com",
+                                    "lower": "skipped",
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(args, 0, stdout=json.dumps(payload))
+
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(print_htaccess_env.subprocess, "run", fake_run)
+    main([str(app)])
+    out = capsys.readouterr().out.splitlines()
+    assert "export DATABASE_URL=from-htaccess" in out
+    assert "export IMAP_HOST=mail.example.com" in out
+    assert not any("lower" in line or "from-cpanel" in line for line in out)
