@@ -73,6 +73,21 @@
     AGENT_COUNT_OUT_OF_RANGE: "Ask for between 1 and 10 companies per run.",
     AGENT_BUDGET_OUT_OF_RANGE: "The credit budget must be between 0 and 100.",
     AGENT_LAWFUL_BASIS_REQUIRED: "This person is in Saudi Arabia or Egypt: choose the lawful basis and say how it was obtained before approving.",
+    CALENDAR_NOT_CONNECTED: "Connect your Google or Microsoft 365 calendar first (Meetings page).",
+    CALENDAR_RECONNECT_NEEDED: "Calendar access has expired. Reconnect your calendar on the Meetings page.",
+    CALENDAR_UNAVAILABLE: "Your calendar didn't answer. Try again in a minute.",
+    CALENDAR_PROVIDER_NOT_CONFIGURED: "This calendar connection isn't set up on the server yet.",
+    PUBLIC_URL_NOT_SET: "Set MARKETINGIQ_PUBLIC_URL in the hosting settings first.",
+    BOOKING_LINK_INVALID: "Use 3–48 lowercase letters, numbers or dashes for your booking link.",
+    BOOKING_LINK_TAKEN: "That booking link is already used. Try another.",
+    BOOKING_HOURS_INVALID: "The end time must be after the start time.",
+    BOOKING_DAYS_REQUIRED: "Choose at least one day.",
+    BOOKING_LINK_URL_REQUIRED: "Add your meeting link (starting with https://).",
+    BOOKING_TIMEZONE_INVALID: "Choose a valid time zone.",
+    MEETING_TIME_IN_PAST: "Choose a time in the future.",
+    MEETING_GUEST_EMAIL_INVALID: "Enter a valid email address.",
+    MEETING_OUTCOME_REQUIRED: "Choose how the meeting went.",
+    MEETING_NOT_SCHEDULED: "This meeting is no longer scheduled.",
     SIGNATURE_EMPTY: "The signature is empty after cleaning. Paste the signature text or HTML.",
     SIGNATURE_TOO_LONG: "The signature is too long (20,000 characters at most).",
     SIGNATURE_NAME_REQUIRED: "Give the signature a name and enter your name.",
@@ -139,7 +154,7 @@
     "FAILED", "REJECTED", "INVALID", "NOT_QUALIFIED", "LOST", "D", "ARCHIVED", "not_configured",
     "BLOCKED", "false", "NO_MATCH",
   ]);
-  const INFO = new Set(["CONTACTED", "RESPONDED", "MEETING", "PROPOSAL", "IN_PROGRESS"]);
+  const INFO = new Set(["CONTACTED", "RESPONDED", "MEETING", "PROPOSAL", "IN_PROGRESS", "SCHEDULED"]);
   WARN.add("PAUSED");
   ["CURRENT_CONFIRMED", "READY_FOR_DRAFT", "VERIFIED", "HIGH"].forEach((x) => GOOD.add(x));
   [
@@ -667,6 +682,7 @@
           link("#/dashboard", "Overview", "dashboard"),
           link("#/agent", "Campaign agent", "agent"),
           link("#/replies", "Replies", "replies"),
+          link("#/meetings", "Meetings", "meetings"),
           link("#/follow-ups", "Follow-ups", "follow-ups"),
           group("Pipeline"),
           link("#/companies", "Companies", "companies"),
@@ -721,6 +737,7 @@
     [/^#\/signatures$/, "signatures", () => viewSignatures()],
     [/^#\/follow-ups$/, "follow-ups", () => viewFollowUps()],
     [/^#\/replies$/, "replies", () => viewReplies()],
+    [/^#\/meetings(?:\/([a-z-]+))?$/, "meetings", (m) => viewMeetings(m[1])],
     [/^#\/costs$/, "costs", () => viewCosts()],
     [/^#\/reports$/, "reports", () => viewReports()],
   ];
@@ -754,11 +771,16 @@
   async function refreshNavCounts() {
     if (Date.now() - (state.navCountsAt || 0) < 60000) return;
     state.navCountsAt = Date.now();
-    const [replies, followUps] = await Promise.all([
+    const [replies, followUps, meetings] = await Promise.all([
       soft(get("/replies?status=NEW"), null),
       soft(get("/follow-ups?status=AWAITING_APPROVAL"), null),
+      soft(get("/meetings"), null),
     ]);
-    const next = { replies: replies?.length || 0, "follow-ups": followUps?.length || 0 };
+    const next = {
+      replies: replies?.length || 0,
+      "follow-ups": followUps?.length || 0,
+      meetings: (meetings || []).filter((m) => m.needs_outcome).length,
+    };
     const changed = JSON.stringify(next) !== JSON.stringify(state.navCounts || {});
     state.navCounts = next;
     if (changed) {
@@ -785,6 +807,10 @@
       soft(get("/follow-ups?status=AWAITING_APPROVAL"), []),
       soft(get("/costs/report?days=30"), null),
     ]);
+    const [meetings, calendar] = await Promise.all([soft(get("/meetings"), []), soft(get("/calendar"), null)]);
+    const toRecord = meetings.filter((m) => m.needs_outcome).length;
+    const nextMeeting = meetings.find((m) => !m.needs_outcome && m.status === "SCHEDULED");
+    const calendarOk = calendar?.connection?.status === "ACTIVE";
     const activeProducts = productList.filter((p) => p.status === "ACTIVE");
     const funnel = report?.funnel || {};
     const toResearch = companies.filter((c) => (c.lifecycle_status || "discovered") === "discovered").length;
@@ -793,6 +819,7 @@
     const needs = [
       [replies.length, true, "Prospect replies to answer", "Each has a suggested answer and two meeting times.", "#/replies", "Answer replies"],
       [followUps.length, true, "Follow-ups waiting for approval", "They are due now; send, edit or skip each one.", "#/follow-ups", "Review follow-ups"],
+      [toRecord, true, "Meetings to record", nextMeeting ? `Next: ${nextMeeting.guest_name}, ${meetingWhen(nextMeeting)}` : "Say how each meeting went so the pipeline moves on.", "#/meetings", "Open meetings"],
       [toResearch, false, "Companies not worked on yet", "Advance them to research, qualify and find decision makers.", "#/companies", "Open companies"],
     ];
     const due = needs.filter(([count, urgent]) => urgent && count > 0);
@@ -895,6 +922,7 @@
                 : "Add IMAP_HOST, IMAP_USERNAME and IMAP_PASSWORD in the hosting settings"],
               ["Company and people data (Hunter)", Boolean(hunter?.credentials_configured), "Uses provider credits"],
               ["AI writing", Boolean(ai?.configured), ai?.model ? `Model ${ai.model}` : ""],
+              ["Your calendar", calendarOk, calendarOk ? `${calendar.connection.account_email || ""} · booking page ${calendar.settings?.enabled ? "on" : "off"}` : "Connect Google or Microsoft 365 on the Meetings page"],
             ],
           ),
           h("p", { class: "muted small" }, "Change these in the hosting environment settings."),
@@ -909,6 +937,7 @@
               ["Email sending", Boolean(sending?.configured)],
               ["Hunter", Boolean(hunter?.credentials_configured)],
               ["AI writing", Boolean(ai?.configured)],
+              ["Calendar", calendarOk],
             ].map(([label, ok]) => h("span", { class: `badge ${ok ? "good" : "warn"}` }, `${label}: ${ok ? "connected" : "not set up"}`)),
           )
         : null,
@@ -2829,6 +2858,17 @@
           h("button", { class: "btn primary", onclick: (e) => send(e.currentTarget, false) }, "Send answer"),
           unsubscribeAsk ? h("button", { class: "btn", onclick: (e) => send(e.currentTarget, true) }, "Send and unsubscribe") : null,
           h("button", { class: "btn", onclick: (e) => act(e.currentTarget, "suggest", undefined, "New suggestion written") }, "Rewrite with AI"),
+          h("button", {
+            class: "btn",
+            title: "Pick a time and send a calendar invitation",
+            onclick: () => openScheduleMeeting({
+              replyId: r.id,
+              name: r.contact_name || "",
+              email: r.from_email || r.recipient || "",
+              company: r.company_name || "",
+              suggested: (r.suggested_slots || []).map((slot) => slot.start),
+            }),
+          }, "Schedule meeting"),
         ),
         h(
           "div",
@@ -2840,6 +2880,300 @@
           h("button", { class: "btn small link", onclick: (e) => act(e.currentTarget, "dismiss", undefined, "Dismissed") }, "Dismiss"),
         ),
       ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Meetings: calendar connection, booking page, upcoming meetings and outcomes
+
+  const WEEKDAY_LABELS = [["6", "Sun"], ["0", "Mon"], ["1", "Tue"], ["2", "Wed"], ["3", "Thu"], ["4", "Fri"], ["5", "Sat"]];
+  const MEETING_OUTCOMES = { INTERESTED: "Interested: keep talking", PROPOSAL: "Send a proposal", NOT_NOW: "Not now", LOST: "Not a fit / lost" };
+  const PROVIDER_NAMES = { GOOGLE: "Google Calendar", MICROSOFT: "Microsoft 365" };
+  const CALENDAR_FLASH = {
+    connected: ["Calendar connected", false],
+    "not-connected": ["The calendar wasn't connected (access was not granted).", true],
+    "calendar-link-expired": ["The connection link expired. Please try again.", true],
+    "calendar-connect-failed": ["The calendar couldn't be connected. Please try again.", true],
+    "calendar-connect-no-offline-access": ["The calendar didn't allow access while you're away. Remove the app's access in your account settings and connect again.", true],
+  };
+
+  const meetingWhen = (m) => {
+    const start = new Date(m.start_at);
+    const end = new Date(m.end_at);
+    const day = start.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+    const t = (d) => d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+    return `${day}, ${t(start)}–${t(end)}`;
+  };
+  const slotLabel = (iso) => {
+    const d = new Date(iso);
+    return `${d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}, ${d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`;
+  };
+
+  async function connectCalendar(button, provider) {
+    await run(button, async () => {
+      const res = await post(`/calendar/connect/${provider.toLowerCase()}`, {});
+      if (res?.url && /^https:\/\//.test(res.url)) location.assign(res.url);
+    });
+  }
+
+  function openBookingSettings(settings) {
+    const slug = input({ value: settings.slug, maxlength: 48, pattern: "[a-z0-9-]{3,48}", required: true });
+    const host = input({ value: settings.host_name, maxlength: 120, required: true });
+    const title = input({ value: settings.title, maxlength: 160, required: true });
+    const about = h("textarea", { rows: 3, maxlength: 1000, placeholder: "What the call is about, shown on the booking page." });
+    about.value = settings.description || "";
+    const num = (value, min, max) => input({ type: "number", min, max, value });
+    const duration = select([15, 20, 30, 45, 60].map((n) => ({ value: String(n), label: `${n} minutes` })), { value: String(settings.duration_minutes) });
+    const buffer = num(settings.buffer_minutes, 0, 60);
+    const notice = num(settings.min_notice_hours, 1, 168);
+    const horizon = num(settings.horizon_days, 3, 60);
+    const perDay = num(settings.max_per_day, 1, 12);
+    const start = input({ type: "time", value: settings.day_start, required: true });
+    const end = input({ type: "time", value: settings.day_end, required: true });
+    const zone = input({ value: settings.timezone, list: "tz-list", required: true });
+    if (!document.getElementById("tz-list")) {
+      const zones = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : ["Asia/Riyadh", "Asia/Dubai", "Africa/Cairo", "Europe/London", "UTC"];
+      document.body.append(h("datalist", { id: "tz-list" }, zones.map((z) => h("option", { value: z }))));
+    }
+    const days = WEEKDAY_LABELS.map(([value, label]) => {
+      const box = h("input", { type: "checkbox", value, checked: settings.weekdays.includes(Number(value)) });
+      return [box, h("label", { class: "check" }, box, ` ${label}`)];
+    });
+    const conference = select([
+      { value: "PROVIDER", label: "Google Meet or Teams link (from your calendar)" },
+      { value: "CUSTOM", label: "My own meeting link (for example Zoom)" },
+      { value: "NONE", label: "No video link (phone or in person)" },
+    ], { value: settings.conference });
+    const location = input({ value: settings.location_url || "", maxlength: 500, placeholder: "https://zoom.us/j/…" });
+    const locationField = field("Your meeting link", location);
+    const syncLocation = () => (locationField.hidden = conference.value !== "CUSTOM");
+    conference.addEventListener("change", syncLocation);
+    syncLocation();
+    const enabled = h("input", { type: "checkbox", checked: settings.enabled });
+    modal("Booking page", [
+      field("Your link", slug, `${location_origin()}/book/…  Lowercase letters, numbers and dashes.`),
+      h("div", { class: "form-grid" }, field("Your name on the page", host), field("Meeting name", title)),
+      field("Description", about),
+      h("div", { class: "form-grid" }, field("Length", duration), field("Video", conference)),
+      locationField,
+      field("Days", h("div", { class: "row wrap" }, days.map(([, label]) => label))),
+      h("div", { class: "form-grid" }, field("From", start), field("Until", end)),
+      field("Time zone", zone, "Your working hours are in this zone; prospects see times in their own zone."),
+      h("div", { class: "form-grid" }, field("Gap between meetings (minutes)", buffer), field("Minimum notice (hours)", notice)),
+      h("div", { class: "form-grid" }, field("Show days ahead", horizon), field("Most meetings per day", perDay)),
+      h("label", { class: "check" }, enabled, " Booking page is on"),
+    ], {
+      submitLabel: "Save booking page",
+      onSubmit: async () => {
+        await put("/booking-settings", {
+          slug: slug.value.trim().toLowerCase(),
+          enabled: enabled.checked,
+          host_name: host.value.trim(),
+          title: title.value.trim(),
+          description: about.value.trim() || null,
+          duration_minutes: Number(duration.value),
+          buffer_minutes: Number(buffer.value),
+          min_notice_hours: Number(notice.value),
+          horizon_days: Number(horizon.value),
+          max_per_day: Number(perDay.value),
+          timezone: zone.value.trim(),
+          weekdays: days.filter(([box]) => box.checked).map(([box]) => Number(box.value)),
+          day_start: start.value,
+          day_end: end.value,
+          conference: conference.value,
+          location_url: location.value.trim() || null,
+        });
+        toast("Booking page saved");
+        render();
+      },
+    });
+  }
+  const location_origin = () => window.location.origin;
+
+  async function openScheduleMeeting(prefill = {}) {
+    const free = await soft(get("/meetings/free-times"), null);
+    if (!free) {
+      toast(FRIENDLY_ERRORS.CALENDAR_NOT_CONNECTED, true);
+      return;
+    }
+    const options = (prefill.suggested || []).concat(free.slots || []);
+    const unique = [...new Set(options.map((iso) => new Date(iso).toISOString()))].filter((iso) => new Date(iso) > new Date());
+    const when = select([...unique.slice(0, 40).map((iso) => ({ value: iso, label: slotLabel(iso) })), { value: "", label: "Another time…" }]);
+    const custom = input({ type: "datetime-local" });
+    const customField = field("Date and time (your computer's time zone)", custom);
+    const sync = () => (customField.hidden = when.value !== "");
+    when.addEventListener("change", sync);
+    sync();
+    const duration = select([15, 20, 30, 45, 60, 90].map((n) => ({ value: String(n), label: `${n} minutes` })), { value: "30" });
+    const name = input({ value: prefill.name || "", maxlength: 160, required: true });
+    const email = input({ type: "email", value: prefill.email || "", maxlength: 320, required: true });
+    const company = input({ value: prefill.company || "", maxlength: 160 });
+    const title = input({ value: "", maxlength: 200, placeholder: "Leave empty to use your meeting name" });
+    const note = h("textarea", { rows: 2, maxlength: 2000, placeholder: "Agenda or notes for the invitation (optional)" });
+    modal("Schedule a meeting", [
+      h("p", { class: "muted small" }, "Free times from your calendar. The invitation (with the video link) is sent from your calendar."),
+      h("div", { class: "form-grid" }, field("When", when), field("Length", duration)),
+      customField,
+      h("div", { class: "form-grid" }, field("Name", name), field("Email", email)),
+      h("div", { class: "form-grid" }, field("Company", company), field("Title", title)),
+      field("Notes", note),
+    ], {
+      submitLabel: "Send invitation",
+      onSubmit: async () => {
+        const start = when.value || (custom.value ? new Date(custom.value).toISOString() : "");
+        if (!start) throw new Error("Choose a time.");
+        await post("/meetings", {
+          start,
+          duration_minutes: Number(duration.value),
+          guest_name: name.value.trim(),
+          guest_email: email.value.trim(),
+          guest_company: company.value.trim() || null,
+          title: title.value.trim() || null,
+          note: note.value.trim() || null,
+          reply_id: prefill.replyId || null,
+        });
+        toast("Meeting scheduled and invitation sent");
+        state.navCountsAt = 0;
+        if (prefill.after) prefill.after();
+        else render();
+      },
+    });
+  }
+
+  function openMeetingOutcome(m) {
+    const outcome = select(Object.entries(MEETING_OUTCOMES).map(([value, label]) => ({ value, label })), { value: "INTERESTED" });
+    const note = h("textarea", { rows: 3, maxlength: 2000, placeholder: "What was agreed, next step…" });
+    modal(`How did it go? ${m.guest_name}`, [
+      field("Outcome", outcome, "“Send a proposal” moves the company to Proposal in the pipeline; “Not a fit” moves it to Lost."),
+      field("Notes", note),
+    ], {
+      submitLabel: "Save outcome",
+      onSubmit: async () => {
+        await post(`/meetings/${m.id}/outcome`, { status: "COMPLETED", outcome: outcome.value, note: note.value.trim() || null });
+        toast("Outcome saved");
+        refresh();
+      },
+    });
+  }
+
+  function meetingActions(m) {
+    const buttons = [];
+    if (m.status === "SCHEDULED" && m.needs_outcome) {
+      const done = h("button", { class: "btn small primary" }, "Record outcome");
+      done.onclick = () => openMeetingOutcome(m);
+      const noShow = h("button", { class: "btn small" }, "No-show");
+      noShow.onclick = () => run(noShow, async () => { await post(`/meetings/${m.id}/outcome`, { status: "NO_SHOW" }); refresh(); }, "Marked as no-show");
+      buttons.push(done, noShow);
+    } else if (m.status === "SCHEDULED") {
+      const cancel = h("button", { class: "btn small danger" }, "Cancel");
+      cancel.onclick = () => run(cancel, async () => {
+        if (!confirm(`Cancel the meeting with ${m.guest_name}? They'll get a cancellation from your calendar.`)) return;
+        await post(`/meetings/${m.id}/cancel`, {});
+        refresh();
+      }, "Meeting cancelled");
+      buttons.push(cancel);
+    }
+    return h("div", { class: "row" }, buttons);
+  }
+
+  async function viewMeetings(flash) {
+    if (flash && CALENDAR_FLASH[flash]) {
+      const [message, isError] = CALENDAR_FLASH[flash];
+      setTimeout(() => toast(message, isError), 50);
+      history.replaceState(null, "", "#/meetings");
+    } else if (flash) {
+      setTimeout(() => toast(FRIENDLY_ERRORS[flash.toUpperCase().replaceAll("-", "_")] || "The calendar couldn't be connected.", true), 50);
+      history.replaceState(null, "", "#/meetings");
+    }
+    const [status, upcoming, recent] = await Promise.all([get("/calendar"), get("/meetings"), get("/meetings?scope=recent")]);
+    const conn = status.connection;
+    const settings = status.settings;
+    const ready = conn && conn.status === "ACTIVE";
+    const toRecord = upcoming.filter((m) => m.needs_outcome);
+    const ahead = upcoming.filter((m) => !m.needs_outcome);
+    const past = recent.filter((m) => m.status !== "SCHEDULED");
+
+    const scheduleBtn = h("button", { class: "btn primary", disabled: !ready }, "Schedule meeting");
+    scheduleBtn.onclick = () => openScheduleMeeting();
+
+    const connectButtons = ["GOOGLE", "MICROSOFT"].map((provider) => {
+      const available = status.providers[provider];
+      const btn = h("button", { class: `btn ${available ? "" : "disabled"}`, disabled: !available || !status.public_url_set }, `Connect ${PROVIDER_NAMES[provider]}`);
+      btn.onclick = () => connectCalendar(btn, provider);
+      return btn;
+    });
+    const missing = ["GOOGLE", "MICROSOFT"].filter((p) => !status.providers[p]);
+    const calendarCard = h("div", { class: "card" },
+      h("div", { class: "card-head" }, h("h2", null, "Your calendar"), conn ? badge(conn.status === "ACTIVE" ? "CONNECTED" : "FAILED", conn.status === "ACTIVE" ? "Connected" : "Reconnect needed") : badge("NOT_CONFIGURED", "Not connected")),
+      conn
+        ? h("div", null,
+            h("p", null, h("strong", null, PROVIDER_NAMES[conn.provider] || conn.provider), conn.account_email ? ` · ${conn.account_email}` : ""),
+            conn.status !== "ACTIVE" ? h("p", { class: "muted small" }, "Access has expired or was removed. Connect again to keep booking meetings.") : null,
+            h("div", { class: "row" },
+              conn.status !== "ACTIVE" ? (() => { const b = h("button", { class: "btn primary" }, "Reconnect"); b.onclick = () => connectCalendar(b, conn.provider); return b; })() : null,
+              (() => {
+                const b = h("button", { class: "btn small" }, "Disconnect");
+                b.onclick = () => run(b, async () => {
+                  if (!confirm("Disconnect your calendar? Your booking page stops working until you connect again.")) return;
+                  await api("DELETE", orgPath("/calendar"));
+                  render();
+                }, "Calendar disconnected");
+                return b;
+              })(),
+            ),
+          )
+        : h("div", null,
+            h("p", null, "Connect the calendar you use for meetings. Free times come from it, and meetings are added to it with a Meet or Teams link."),
+            h("div", { class: "row" }, connectButtons),
+            !status.public_url_set ? h("p", { class: "muted small" }, "Set MARKETINGIQ_PUBLIC_URL in the hosting settings first.") : null,
+            missing.length
+              ? h("details", { class: "small" },
+                  h("summary", null, `${missing.map((p) => PROVIDER_NAMES[p]).join(" and ")}: not set up on the server yet`),
+                  h("ul", null, missing.map((p) => h("li", null,
+                    p === "GOOGLE" ? "Google: add GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET" : "Microsoft: add MICROSOFT_OAUTH_CLIENT_ID and MICROSOFT_OAUTH_CLIENT_SECRET",
+                    status.redirect_uris?.[p.toLowerCase()] ? h("div", { class: "muted" }, "Redirect URI to register: ", h("code", null, status.redirect_uris[p.toLowerCase()])) : null,
+                  ))),
+                )
+              : null,
+          ),
+    );
+
+    const copyBtn = h("button", { class: "btn small" }, "Copy link");
+    copyBtn.onclick = () => run(copyBtn, async () => { await navigator.clipboard.writeText(settings.booking_url || ""); }, "Booking link copied");
+    const editBtn = h("button", { class: "btn small" }, "Edit");
+    editBtn.onclick = () => openBookingSettings(settings);
+    const dayNames = WEEKDAY_LABELS.filter(([v]) => settings.weekdays.includes(Number(v))).map(([, l]) => l).join(", ");
+    const bookingCard = h("div", { class: "card" },
+      h("div", { class: "card-head" }, h("h2", null, "Your booking page"), h("div", { class: "row" }, settings.booking_url && ready && settings.enabled ? copyBtn : null, editBtn)),
+      settings.booking_url ? h("p", null, ready && settings.enabled ? h("a", { href: settings.booking_url, target: "_blank", rel: "noopener" }, settings.booking_url) : h("span", { class: "muted" }, settings.booking_url)) : null,
+      h("p", { class: "muted small" }, `${settings.title}, ${settings.duration_minutes} minutes · ${dayNames} ${settings.day_start}–${settings.day_end} (${settings.timezone})`),
+      h("p", { class: "muted small" }, !settings.enabled ? "The booking page is off." : ready ? "Suggested answers to replies include two free times and this link." : "Works once your calendar is connected."),
+    );
+
+    const columns = [
+      { label: "When", render: (m) => h("div", null, h("strong", null, meetingWhen(m)), m.guest_timezone ? h("div", { class: "muted small" }, `Their time zone: ${m.guest_timezone}`) : null) },
+      { label: "With", render: (m) => h("div", null, h("strong", null, m.guest_name), h("div", { class: "muted small" }, [m.guest_company, m.guest_email].filter(Boolean).join(" · "))) },
+      { label: "Meeting", render: (m) => h("div", null, m.title, m.join_url && /^https:\/\//.test(m.join_url) ? h("div", null, h("a", { class: "small", href: m.join_url, target: "_blank", rel: "noopener noreferrer" }, "Join link")) : null, m.guest_note ? h("div", { class: "muted small" }, m.guest_note) : null) },
+      { label: "Booked", render: (m) => h("span", { class: "small" }, m.source === "BOOKING_PAGE" ? "By them" : "By you") },
+      { label: "", render: meetingActions },
+    ];
+    return h("div", null,
+      pageHead("Meetings", "Meetings with prospects, from your booking page or scheduled by you. After each meeting, record how it went; the pipeline moves with it.", [scheduleBtn]),
+      toRecord.length
+        ? h("div", { class: "card" }, h("h2", null, `How did these go? (${toRecord.length})`), table(columns, toRecord))
+        : null,
+      h("div", { class: "card" }, h("h2", null, `Upcoming (${ahead.length})`),
+        table(columns, ahead, { empty: ready ? "No meetings booked yet. Share your booking link, or schedule one from a reply." : "Connect your calendar to start booking meetings." })),
+      h("div", { class: "grid cols-2" }, calendarCard, bookingCard),
+      past.length
+        ? h("div", { class: "card" }, h("h2", null, "Recent"),
+            table([
+              { label: "When", render: (m) => meetingWhen(m) },
+              { label: "With", render: (m) => h("div", null, h("strong", null, m.guest_name), h("div", { class: "muted small" }, m.guest_company || "")) },
+              { label: "Result", render: (m) => h("div", null, badge(m.status), m.outcome ? h("div", { class: "small" }, MEETING_OUTCOMES[m.outcome] || m.outcome) : null) },
+              { label: "Notes", render: (m) => h("span", { class: "muted small" }, m.outcome_note || "") },
+            ], past))
+        : null,
     );
   }
 

@@ -211,6 +211,16 @@ else
   imap_note="Reply detection settings missing:$imap_missing (add in Setup Python App, then restart)"
 fi
 
+# Calendar connections (names only): which providers users can connect.
+calendar_note="Calendar connections:"
+for pair in "Google:GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET" "Microsoft:MICROSOFT_OAUTH_CLIENT_ID MICROSOFT_OAUTH_CLIENT_SECRET"; do
+  label=${pair%%:*}; needed=${pair#*:}; ok=yes
+  for name in $needed; do
+    case "$settings" in *" $name "*) ;; *) ok=no ;; esac
+  done
+  calendar_note="$calendar_note $label=$([ "$ok" = yes ] && echo ready || echo not-set-up)"
+done
+
 # Last result line of each job's log (job summaries only; no secrets are logged).
 job_report=""
 for log in miq-agent miq-mailbox miq-follow-ups; do
@@ -225,5 +235,5 @@ details=("Deployed ${TARGET:0:7} ($MODE)" "Database backup: $(basename "$DB_BACK
 [ -n "$PREVIOUS" ] && details+=("Previous commit: ${PREVIOUS:0:7}")
 [ -n "$SNAPSHOT" ] && details+=("App snapshot: $(basename "$SNAPSHOT")")
 [ "$REVISION_BEFORE" = "$REVISION_AFTER" ] || details+=("Migrated: $REVISION_BEFORE -> $REVISION_AFTER")
-details+=("$cron_note" "$imap_note" "Job logs:$job_report")
+details+=("$cron_note" "$imap_note" "$calendar_note" "Job logs:$job_report")
 annotate notice "Deploy" "${details[@]}"

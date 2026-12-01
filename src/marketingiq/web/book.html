@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#061d3d" />
+  <meta name="robots" content="noindex" />
+  <title>Book a meeting</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/book.css" />
+  <script src="/static/book.js" defer></script>
+</head>
+<body>
+<main class="book" id="main" aria-live="polite">
+  <section class="host" aria-labelledby="meeting-title">
+    <p class="org" id="org"></p>
+    <h1 id="meeting-title">Book a meeting</h1>
+    <p class="with" id="with"></p>
+    <dl class="facts">
+      <div><dt>Length</dt><dd id="duration">—</dd></div>
+      <div><dt>Where</dt><dd id="where">—</dd></div>
+    </dl>
+    <p class="about" id="about"></p>
+    <label class="zone">
+      <span>Times shown in</span>
+      <select id="zone"></select>
+    </label>
+  </section>
+
+  <section class="pick" id="pick">
+    <p class="state" id="state">Loading free times…</p>
+    <div id="choose" hidden>
+      <h2>Choose a day</h2>
+      <div class="days" id="days" role="listbox" aria-label="Days with free times"></div>
+      <h2 id="times-title">Choose a time</h2>
+      <div class="times" id="times" role="listbox" aria-labelledby="times-title"></div>
+    </div>
+
+    <form id="form" hidden novalidate>
+      <button type="button" class="back" id="back">Change time</button>
+      <p class="chosen" id="chosen"></p>
+      <label><span>Your name</span><input id="name" name="name" autocomplete="name" required maxlength="160" /></label>
+      <label><span>Work email</span><input id="email" name="email" type="email" autocomplete="email" required maxlength="320" /></label>
+      <label><span>Company <span class="opt">(optional)</span></span><input id="company" name="company" autocomplete="organization" maxlength="160" /></label>
+      <label><span>Anything we should know? <span class="opt">(optional)</span></span><textarea id="note" name="note" rows="3" maxlength="1000"></textarea></label>
+      <label class="trap" aria-hidden="true">Website<input id="website" name="website" tabindex="-1" autocomplete="off" /></label>
+      <p class="error" id="error" role="alert"></p>
+      <button class="confirm" type="submit" id="submit">Confirm meeting</button>
+    </form>
+
+    <div class="done" id="done" hidden>
+      <div class="tick" aria-hidden="true"></div>
+      <h2>You're booked</h2>
+      <p id="done-when"></p>
+      <p id="done-mail"></p>
+      <p><a id="done-join" hidden>Meeting link</a></p>
+    </div>
+  </section>
+</main>
+<footer class="by">Scheduling by {{ app_name }}</footer>
+</body>
+</html>
