@@ -801,12 +801,14 @@
       activeProducts.length > 0 &&
       (await Promise.all(activeProducts.map((p) => soft(get(`/products/${p.id}/icps`), [])))).some((list) => list.some((icp) => icp.is_active));
     const sending = outbound.find((p) => p.provider_key === "SMTP");
+    const mailbox = await soft(get("/mailbox/status"), null);
     const hunter = research.find((p) => p.provider_key === "HUNTER");
     const setup = [
       [activeProducts.length > 0, "Add and activate a product", "What you sell, the value proposition and the buyer roles.", "#/products"],
       [hasIcp, "Set an ideal customer profile", "Industries, countries and company size you sell to.", "#/products"],
       [companies.length > 0, "Add target companies", "One by one, a CSV list, or your own contact list.", "#/companies"],
       [Boolean(sending?.configured), "Connect email sending", "SMTP settings in the hosting environment.", null],
+      [Boolean(mailbox?.configured), "Connect reply detection", "IMAP settings for the same mailbox, so replies stop follow-ups and appear under Replies.", null],
     ];
     const setupDone = setup.every(([done]) => done);
     const money = (value) => (value == null ? "—" : `${report.currency} ${Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 })}`);
@@ -888,6 +890,9 @@
             ],
             [
               ["Email sending", Boolean(sending?.configured), "Your SMTP mailbox"],
+              ["Reply detection", Boolean(mailbox?.configured), mailbox?.configured
+                ? `Checks ${mailbox.mailbox} every 10 minutes${mailbox.last_activity_at ? ` · new mail last processed ${fmtDate(mailbox.last_activity_at)}` : ""}`
+                : "Add IMAP_HOST, IMAP_USERNAME and IMAP_PASSWORD in the hosting settings"],
               ["Company and people data (Hunter)", Boolean(hunter?.credentials_configured), "Uses provider credits"],
               ["AI writing", Boolean(ai?.configured), ai?.model ? `Model ${ai.model}` : ""],
             ],

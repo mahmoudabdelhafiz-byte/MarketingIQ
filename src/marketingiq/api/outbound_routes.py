@@ -172,6 +172,27 @@ def register_outbound_routes(
     def outbound_provider_status(svc: OutboundService):
         return svc.provider_status()
 
+    @app.get(prefix + "/mailbox/status")
+    def mailbox_status(
+        context: Annotated[TenantContext, Depends(tenant_dependency)],
+        db: Annotated[Session, Depends(session_dependency)],
+    ):
+        """Whether reply detection can read the mailbox, and when it last found new mail."""
+        from sqlalchemy import func, select
+
+        from marketingiq.application.authorization import Permission, require_permission
+        from marketingiq.domain.engagement import MailboxEngagementCheckpoint
+        from marketingiq.infrastructure.mailbox_engagement import IMAPMailboxReader
+
+        require_permission(context, Permission.READ)
+        reader = IMAPMailboxReader()
+        last = db.scalar(select(func.max(MailboxEngagementCheckpoint.updated_at)))
+        return {
+            "configured": reader.configured,
+            "mailbox": reader.mailbox if reader.configured else None,
+            "last_activity_at": last,
+        }
+
     register_engagement_routes(app, prefix, tenant_dependency, session_dependency)
 
 
