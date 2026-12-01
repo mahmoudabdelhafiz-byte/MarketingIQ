@@ -394,7 +394,7 @@ def test_uae_sequence_starts_with_email_and_templates_carry_opt_out(session):
         seeded["relationship"].id, seeded["product"].id, seeded["contact"].id, "en"
     )
     assert steps[0]["channel"] == "EMAIL" and steps[0]["draft_source"] == "CAMPAIGNS_TAB"
-    assert "campaign-email@v3#" in steps[0]["body"]
+    assert "campaign-email@v4#" in steps[0]["body"]
     follow_ups = [s for s in steps if s["channel"] in {"EMAIL_FOLLOW_UP", "EMAIL_BREAKUP"}]
     assert follow_ups and all("unsubscribe" in s["body"].lower() for s in follow_ups)
     assert all(s["status"] == SequenceStepStatus.DRAFT for s in follow_ups)
@@ -429,9 +429,9 @@ def test_gate_whatsapp_needs_opt_in_everywhere(session):
 
 
 def test_arabic_templates_carry_arabic_opt_out(session):
-    seeded, tenant = seed_cardiq(session)  # .sa domain -> Arabic, consent mode
+    seeded, tenant = seed_cardiq(session)  # .sa domain -> Arabic when "auto", consent mode
     steps = SequenceService(session, tenant, now=NOW).plan(
-        seeded["relationship"].id, seeded["product"].id, seeded["contact"].id
+        seeded["relationship"].id, seeded["product"].id, seeded["contact"].id, "auto"
     )
     assert all(s["language"] == "ar" for s in steps)
     breakup = next(s for s in steps if s["channel"] == "EMAIL_BREAKUP")

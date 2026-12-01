@@ -111,6 +111,8 @@ def request_fingerprint(request: CampaignAIRequest) -> str:
         "signals": [(fact.fact_key, fact.value) for fact in request.buying_signals],
         "segment_angle": request.segment_angle,
         "calendar_note": request.calendar_note,
+        "sender": [request.sender_name, request.sender_title, request.sender_company],
+        "capabilities": list(request.product_capabilities),
     }
     return hashlib.sha256(
         json.dumps(safe, ensure_ascii=False, sort_keys=True).encode("utf-8")
@@ -128,6 +130,10 @@ def _prompt(request: CampaignAIRequest) -> str:
         "company_name": request.company_name,
         "product_name": request.product_name,
         "product_value_proposition": request.value_proposition,
+        "product_capabilities": list(request.product_capabilities),
+        "sender_name": request.sender_name,
+        "sender_title": request.sender_title,
+        "sender_company": request.sender_company,
         "segment_angle": request.segment_angle,
         "call_to_action": request.call_to_action,
         "language_name": request.language_name,

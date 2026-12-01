@@ -31,6 +31,11 @@ class LanguagePack:
     follow_up_2: tuple[str, ...]  # {product}
     quote_header: str  # {date}
     unsubscribe: str
+    # Sender introduction and capability list (deterministic template)
+    intro_full: str = "My name is {name}, {title} at {company}."  # {name} {title} {company}
+    intro_name: str = "My name is {name} from {company}."  # {name} {company}
+    intro_company: str = "I'm reaching out from {company}."  # {company}
+    capabilities: str = "With {product} you can:"  # {product}
 
 
 LANGUAGES: dict[str, LanguagePack] = {
@@ -88,6 +93,10 @@ LANGUAGES: dict[str, LanguagePack] = {
         ),
         quote_header="بتاريخ {date} كتبت:",
         unsubscribe="إذا كنتم تفضلون عدم تلقي رسائل أخرى منا، يمكنكم إلغاء الاشتراك من هنا:",
+        intro_full="اسمي {name}، {title} في {company}.",
+        intro_name="اسمي {name} من {company}.",
+        intro_company="أتواصل معكم من {company}.",
+        capabilities="مع {product} يمكنكم:",
     ),
 }
 
@@ -135,6 +144,16 @@ def language_name(code: str) -> str:
 def pack(code: str | None) -> LanguagePack:
     """Fixed phrases for a language, falling back to English for AI-only languages."""
     return LANGUAGES.get(code or DEFAULT_LANGUAGE, LANGUAGES[DEFAULT_LANGUAGE])
+
+
+def default_draft_language() -> str:
+    """Language for new outreach drafts when none is chosen: ``DEFAULT_DRAFT_LANGUAGE``
+    (default English; ``auto`` picks by the company's country)."""
+
+    import os
+
+    value = (os.environ.get("DEFAULT_DRAFT_LANGUAGE") or "en").strip().lower()
+    return value if value == AUTO or value in SUPPORTED_LANGUAGES else DEFAULT_LANGUAGE
 
 
 def resolve_language(requested: str | None, country_code: str | None) -> str:

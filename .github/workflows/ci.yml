@@ -123,7 +123,7 @@ jobs:
           PY
       - name: Alembic upgrade to head on MariaDB (counting foreign keys across the utf8mb4 conversion)
         run: |
-          count() { python -c "import pymysql; c=pymysql.connect(host='127.0.0.1', user='marketingiq', password='marketingiq_test', database='marketingiq_test'); cur=c.cursor(); cur.execute('SELECT COUNT(*) FROM information_schema.referential_constraints WHERE constraint_schema = DATABASE() AND table_name NOT IN (\"outreach_sequence_steps\", \"contact_consents\", \"agent_runs\", \"scheduled_sends\")'); print(cur.fetchone()[0])"; }
+          count() { python -c "import pymysql; c=pymysql.connect(host='127.0.0.1', user='marketingiq', password='marketingiq_test', database='marketingiq_test'); cur=c.cursor(); cur.execute('SELECT COUNT(*) FROM information_schema.referential_constraints WHERE constraint_schema = DATABASE() AND table_name NOT IN (\"outreach_sequence_steps\", \"contact_consents\", \"agent_runs\", \"scheduled_sends\", \"email_signatures\")'); print(cur.fetchone()[0])"; }
           DATABASE_URL="$TEST_DATABASE_URL" alembic upgrade 20261120_25
           before=$(count)
           DATABASE_URL="$TEST_DATABASE_URL" alembic upgrade head

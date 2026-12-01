@@ -6,6 +6,7 @@ from marketingiq.domain.agent import AgentRun, ScheduledSend  # noqa: F401,E402
 from marketingiq.domain.models import *  # noqa: F403
 from marketingiq.domain.models import Base
 from marketingiq.domain.outreach_plans import ContactConsent, OutreachSequenceStep  # noqa: F401
+from marketingiq.domain.signatures import EmailSignature  # noqa: F401
 
 
 def _namespace_check_constraints() -> None:

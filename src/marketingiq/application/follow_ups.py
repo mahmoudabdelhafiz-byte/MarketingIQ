@@ -29,6 +29,7 @@ from marketingiq.application.email_policy import is_sendable
 from marketingiq.application.errors import ConflictError, NotFoundError
 from marketingiq.application.languages import DEFAULT_LANGUAGE, draft_language, pack
 from marketingiq.application.outbound import OutboundSenderRegistry
+from marketingiq.application.signatures import default_signature
 from marketingiq.application.tenant import TenantContext
 from marketingiq.application.unsubscribe import UnsubscribeLinks
 from marketingiq.domain.campaigns import CampaignDraft, CampaignDraftReviewEvent
@@ -605,6 +606,11 @@ def _deliver(
         )
     )
     references += tuple(value for value in earlier if value)
+    signature = default_signature(
+        session,
+        item.organization_id,
+        original.requested_by_user_id if original else item.decided_by_user_id,
+    )
     try:
         result = sender.send(
             OutboundMessage(
@@ -620,6 +626,8 @@ def _deliver(
                 in_reply_to=references[-1] if references else None,
                 references=references,
                 language=_item_language(session, item),
+                signature_html=signature.html if signature else None,
+                signature_text=signature.text if signature else None,
             )
         )
         if not result.accepted:

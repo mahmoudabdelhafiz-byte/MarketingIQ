@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 
 from sqlalchemy import or_, select
@@ -16,9 +17,11 @@ from marketingiq.application.languages import (
     LANGUAGES,
     country_code_from,
     country_from_website,
+    default_draft_language,
     pack,
     resolve_language,
 )
+from marketingiq.application.signatures import SenderIdentity, sender_identity
 from marketingiq.application.tenant import TenantContext
 from marketingiq.domain.campaigns import (
     CampaignChannel,
@@ -53,6 +56,39 @@ ALIGNED_ROLE_MATCHES = {
     BuyerRoleMatch.STRONG,
     BuyerRoleMatch.PARTIAL,
 }
+
+
+_BULLET = re.compile(r"^\s*(?:[-*•▪◦·]|\d{1,2}[.)])\s+(.+)$")
+
+
+def product_capabilities(product: Product, limit: int = 4) -> list[str]:
+    """Short capability lines from the product's knowledge base (its bullet points)."""
+
+    items: list[str] = []
+    for line in (product.knowledge_base or "").splitlines():
+        match = _BULLET.match(line)
+        if not match:
+            continue
+        text = " ".join(match.group(1).split()).rstrip(".;")
+        if 12 <= len(text) <= 160 and text not in items:
+            items.append(text)
+        if len(items) >= limit:
+            break
+    return items
+
+
+def sender_intro(phrases, sender: SenderIdentity | None) -> str:
+    """One sentence saying who is writing, from the sender's saved signature details."""
+
+    if sender is None or not (sender.name or sender.company):
+        return ""
+    if sender.name and sender.title and sender.company:
+        return phrases.intro_full.format(
+            name=sender.name, title=sender.title, company=sender.company
+        )
+    if sender.name and sender.company:
+        return phrases.intro_name.format(name=sender.name, company=sender.company)
+    return phrases.intro_company.format(company=sender.company)
 
 
 class CampaignDraftService:
@@ -98,7 +134,9 @@ class CampaignDraftService:
         if company is None:
             raise NotFoundError("Company not found")
         try:
-            draft_language = resolve_language(language, self.company_country(company))
+            draft_language = resolve_language(
+                language or default_draft_language(), self.company_country(company)
+            )
         except ValueError as error:
             raise ConflictError("CAMPAIGN_DRAFT_LANGUAGE_UNSUPPORTED") from error
         # The fixed template exists only for languages with a reviewed phrase pack.
@@ -107,8 +145,11 @@ class CampaignDraftService:
         cta = (call_to_action or pack(template_language).default_cta).strip()
         self._validate_content("placeholder", "placeholder", cta, allow_placeholders=True)
 
+        sender = sender_identity(
+            self.session, self.tenant.organization_id, self.tenant.actor_user_id
+        )
         subject, body = self._compose(
-            company.canonical_name, product, contact, cta, template_language
+            company.canonical_name, product, contact, cta, template_language, sender
         )
         positive_criteria = sorted(
             {
@@ -528,26 +569,28 @@ class CampaignDraftService:
         contact: ContactCandidate,
         call_to_action: str,
         language: str = DEFAULT_LANGUAGE,
+        sender: SenderIdentity | None = None,
     ) -> tuple[str, str]:
+        """Greeting, who is writing, why them, what the product does, one ask, sign-off."""
+
         phrases = pack(language)
         first_name = (contact.first_name or "").strip()
         greeting = (
             phrases.greeting_named.format(first_name=first_name) if first_name else phrases.greeting
         )
+        intro = sender_intro(phrases, sender)
         if contact.job_title:
             relevance = phrases.relevance_with_title.format(
                 job_title=contact.job_title.strip(), company=company_name, product=product.name
             )
         else:
             relevance = phrases.relevance.format(company=company_name, product=product.name)
+        capabilities = product_capabilities(product)
+        what = product.value_proposition.strip()
+        if capabilities:
+            what += "\n\n" + phrases.capabilities.format(product=product.name) + "\n"
+            what += "\n".join(f"• {item}" for item in capabilities)
         subject = phrases.subject.format(product=product.name, company=company_name)[:255]
-        body = "\n\n".join(
-            [
-                greeting,
-                relevance,
-                product.value_proposition.strip(),
-                call_to_action,
-                phrases.closing,
-            ]
-        )
+        parts = [greeting, f"{intro} {relevance}" if intro else relevance, what, call_to_action]
+        body = "\n\n".join([*parts, phrases.closing])
         return subject, body

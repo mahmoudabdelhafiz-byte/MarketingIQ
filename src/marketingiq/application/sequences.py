@@ -23,7 +23,11 @@ from sqlalchemy.orm import Session
 
 from marketingiq.application.authorization import Permission, require_permission
 from marketingiq.application.errors import ConflictError, NotFoundError
-from marketingiq.application.languages import language_name, resolve_language
+from marketingiq.application.languages import (
+    default_draft_language,
+    language_name,
+    resolve_language,
+)
 from marketingiq.application.lead_scoring import LeadScoringService
 from marketingiq.application.local_calendar import calendar_note, local_date, next_outreach_day
 from marketingiq.application.prompt_runner import PromptRunError, PromptRunner
@@ -136,7 +140,7 @@ class SequenceService:
             raise ConflictError("LEAD_DISQUALIFIED")
         country = score["country"]
         consent_mode = country in consent_countries()
-        lang = resolve_language(language or "auto", country)
+        lang = resolve_language(language or default_draft_language(), country)
         segment = score["segment"] or (
             playbook.icp["segments"][0] if playbook.icp["segments"] else {}
         )
