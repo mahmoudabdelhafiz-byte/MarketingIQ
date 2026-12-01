@@ -94,6 +94,7 @@ class ScheduledSend(Base, TimestampMixin):
     country: Mapped[str | None] = mapped_column(String(2))
     lawful_basis: Mapped[str | None] = mapped_column(String(32))
     lawful_basis_source: Mapped[str | None] = mapped_column(String(500))
+    signature_id: Mapped[str | None] = mapped_column(String(36))
     status: Mapped[ScheduledSendStatus] = mapped_column(
         Enum(ScheduledSendStatus, native_enum=False, length=32),
         nullable=False,

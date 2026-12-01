@@ -314,7 +314,7 @@ def test_small_budget_still_buys_the_company_lookup(session, no_research):
 def test_uae_drafts_in_english_and_can_be_rewritten(session, no_research):
     from marketingiq.application.campaign_agent import draft_language_for
 
-    assert draft_language_for("AE") == "en" and draft_language_for("SA") == "ar"
+    assert draft_language_for("AE") == "en" and draft_language_for("SA") == "en"
     seeded = seed(session)
     svc = agent(session, seeded)
     run = svc.start("Contact 1 company for CardIQ", credit_budget=0)

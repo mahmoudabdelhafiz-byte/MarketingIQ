@@ -35,6 +35,7 @@ from marketingiq.application.decision_makers import targeting_block_reason
 from marketingiq.application.discovery import CompanyDiscoveryService, normalize_criteria
 from marketingiq.application.errors import ConflictError, NotFoundError
 from marketingiq.application.follow_ups import FollowUpService
+from marketingiq.application.languages import default_draft_language
 from marketingiq.application.lead_scoring import LeadScoringService
 from marketingiq.application.local_calendar import next_send_time
 from marketingiq.application.orchestration import (
@@ -46,6 +47,7 @@ from marketingiq.application.outbound import OutboundSenderRegistry, OutboundSen
 from marketingiq.application.playbooks import Playbook, playbook_for_product
 from marketingiq.application.research import ProviderRegistry
 from marketingiq.application.sequences import consent_countries
+from marketingiq.application.signatures import resolve_signature
 from marketingiq.application.tenant import TenantContext
 from marketingiq.application.unsubscribe import UnsubscribeLinks
 from marketingiq.domain.agent import (
@@ -518,6 +520,7 @@ class CampaignAgentService:
         body: str | None = None,
         lawful_basis: str | None = None,
         lawful_basis_source: str | None = None,
+        signature_id: str | None = None,
     ) -> AgentRun:
         require_permission(self.tenant, Permission.REVIEW_CAMPAIGN_DRAFT)
         require_permission(self.tenant, Permission.SEND_OUTBOUND_EMAIL)
@@ -531,6 +534,10 @@ class CampaignAgentService:
             raise ConflictError("AGENT_LAWFUL_BASIS_REQUIRED")
         if basis and basis not in {"CONSENT", "EXISTING_RELATIONSHIP", "LEGAL_REVIEWED"}:
             raise ConflictError("AGENT_LAWFUL_BASIS_INVALID")
+        if signature_id:
+            resolve_signature(
+                self.session, self.tenant.organization_id, self.tenant.actor_user_id, signature_id
+            )
         drafts = CampaignDraftService(self.session, self.tenant, now=self.now)
         new_subject = (subject or "").strip() or item.get("subject")
         new_body = (body or "").strip() or item.get("body")
@@ -554,6 +561,7 @@ class CampaignAgentService:
             country=item.get("country"),
             lawful_basis=basis,
             lawful_basis_source=source[:500] if source else None,
+            signature_id=signature_id or None,
             status=ScheduledSendStatus.SCHEDULED,
         )
         self.session.add(send)
@@ -894,8 +902,12 @@ FACT_LABELS = {
 
 
 def draft_language_for(country: str | None) -> str:
-    """Arabic for Saudi and Egyptian companies; English elsewhere (UAE is English-first)."""
+    """English by default (DEFAULT_DRAFT_LANGUAGE); with "auto", Arabic for Saudi Arabia and
+    Egypt. Any draft can be rewritten in the other language before approval."""
 
+    choice = default_draft_language()
+    if choice != "auto":
+        return choice
     return "ar" if (country or "").upper() in {"SA", "EG"} else "en"
 
 
@@ -991,6 +1003,7 @@ def send_due(
                         idempotency_key=f"agent-send-{send.id}",
                         lawful_basis=send.lawful_basis,
                         lawful_basis_source=send.lawful_basis_source,
+                        signature_id=send.signature_id,
                     )
             except Exception as exc:  # recorded on the scheduled send and the run
                 error = getattr(exc, "code", None) or type(exc).__name__

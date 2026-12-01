@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import os
 import smtplib
 import ssl
@@ -20,6 +21,36 @@ from marketingiq.infrastructure.env import env_text
 
 def unsubscribe_footer(body: str, unsubscribe_url: str, language: str = "en") -> str:
     return f"{body.rstrip()}\n\n--\n{pack(language).unsubscribe}\n{unsubscribe_url}\n"
+
+
+def html_email(
+    body: str, signature_html: str, unsubscribe_url: str | None, language: str = "en"
+) -> str:
+    """The HTML part: the (plain) body as paragraphs, the saved signature, the opt-out line."""
+
+    rtl = pack(language).rtl
+    paragraphs = [p.strip() for p in body.strip().split("\n\n") if p.strip()]
+    html_body = "".join(
+        '<p style="margin:0 0 14px">'
+        + "<br>".join(html.escape(line) for line in paragraph.splitlines())
+        + "</p>"
+        for paragraph in paragraphs
+    )
+    footer = ""
+    if unsubscribe_url:
+        footer = (
+            '<p style="margin:24px 0 0;font-size:12px;color:#6b7280">'
+            f"{html.escape(pack(language).unsubscribe)} "
+            f'<a href="{html.escape(unsubscribe_url, quote=True)}" style="color:#6b7280">'
+            f"{html.escape(unsubscribe_url)}</a></p>"
+        )
+    direction = ' dir="rtl"' if rtl else ""
+    return (
+        f'<!doctype html><html><body{direction} style="margin:0">'
+        '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;'
+        f'color:#111827">{html_body}<div style="margin-top:18px">{signature_html}</div>'
+        f"{footer}</div></body></html>"
+    )
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -79,12 +110,24 @@ class SMTPEmailSender:
         if message.references:
             email["References"] = " ".join(message.references)
         body = message.body
+        if message.signature_text:
+            body = f"{body.rstrip()}\n\n{message.signature_text.strip()}"
         if message.unsubscribe_url:
             # RFC 2369 / RFC 8058 one-click unsubscribe, required by major mailbox providers.
             email["List-Unsubscribe"] = f"<{message.unsubscribe_url}>"
             email["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
             body = unsubscribe_footer(body, message.unsubscribe_url, message.language)
         email.set_content(body)
+        if message.signature_html:
+            email.add_alternative(
+                html_email(
+                    message.body,
+                    message.signature_html,
+                    message.unsubscribe_url,
+                    message.language,
+                ),
+                subtype="html",
+            )
 
         try:
             if self.use_ssl:

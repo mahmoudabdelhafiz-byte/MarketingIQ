@@ -41,6 +41,11 @@ class CampaignAIRequest:
     buying_signals: tuple[GroundingFact, ...] = ()
     segment_angle: str | None = None
     calendar_note: str | None = None
+    # Who is writing (from the sender's saved signature) and the product's capability lines.
+    sender_name: str | None = None
+    sender_title: str | None = None
+    sender_company: str | None = None
+    product_capabilities: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

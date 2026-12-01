@@ -18,7 +18,11 @@ from sqlalchemy.orm import Session
 
 from marketingiq.application.authorization import Permission, require_permission
 from marketingiq.application.errors import ConflictError, NotFoundError
-from marketingiq.application.languages import language_name, resolve_language
+from marketingiq.application.languages import (
+    default_draft_language,
+    language_name,
+    resolve_language,
+)
 from marketingiq.application.lead_scoring import LeadScoringService
 from marketingiq.application.playbooks import playbook_for_product
 from marketingiq.application.prompt_runner import PromptRunError, PromptRunner
@@ -51,7 +55,7 @@ class SalesAssistService:
         require_permission(self.tenant, Permission.READ)
         rel, company, product, playbook = self.scoring.scope(relationship_id, product_id)
         score = self.scoring.score(relationship_id, product_id)
-        lang = resolve_language(language or "auto", score["country"])
+        lang = resolve_language(language or default_draft_language(), score["country"])
         known = []
         for part in score["parts"]:
             for criterion in part["criteria"]:
@@ -133,7 +137,7 @@ class SalesAssistService:
             raise ConflictError("DISCOVERY_NOTES_REQUIRED")
         rel, company, product, playbook = self.scoring.scope(relationship_id, product_id)
         country, _ = self.scoring.company_country(company)
-        lang = resolve_language(language or "auto", country)
+        lang = resolve_language(language or default_draft_language(), country)
         payload = {
             "language_name": language_name(lang),
             "company_name": company.canonical_name,

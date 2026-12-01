@@ -27,6 +27,7 @@ from marketingiq.application.pipeline import (
     SalesPipelineService,
     SalesPipelineSyncService,
 )
+from marketingiq.application.signatures import default_signature
 from marketingiq.application.tenant import TenantContext
 from marketingiq.application.unsubscribe import UnsubscribeLinks
 from marketingiq.domain.campaigns import CampaignDraft, CampaignDraftReviewEvent
@@ -682,6 +683,9 @@ class ReplyAssistantService:
             for value in (attempt.provider_message_id if attempt else None, item.message_id)
             if value
         )
+        signature = default_signature(
+            self.session, self.tenant.organization_id, self.tenant.actor_user_id
+        )
         try:
             result = sender.send(
                 OutboundMessage(
@@ -698,6 +702,8 @@ class ReplyAssistantService:
                     ),
                     in_reply_to=item.message_id,
                     references=references,
+                    signature_html=signature.html if signature else None,
+                    signature_text=signature.text if signature else None,
                     language=item.language,
                 )
             )

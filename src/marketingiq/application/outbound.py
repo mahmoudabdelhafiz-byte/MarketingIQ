@@ -13,6 +13,7 @@ from marketingiq.application.errors import ConflictError, NotFoundError
 from marketingiq.application.fit_freshness import FitAssessmentFreshnessService
 from marketingiq.application.follow_up_stops import stop_pending_follow_ups
 from marketingiq.application.languages import draft_language
+from marketingiq.application.signatures import resolve_signature
 from marketingiq.application.tenant import TenantContext
 from marketingiq.application.unsubscribe import UnsubscribeLinks
 from marketingiq.domain.campaigns import (
@@ -97,6 +98,7 @@ class OutboundSendService:
         idempotency_key: str,
         lawful_basis: str | None = None,
         lawful_basis_source: str | None = None,
+        signature_id: str | None = None,
     ) -> OutboundSendAttempt:
         require_permission(self.tenant, Permission.SEND_OUTBOUND_EMAIL)
         relationship = self._relationship(relationship_id)
@@ -133,6 +135,9 @@ class OutboundSendService:
         if previously_sent is not None:
             raise ConflictError("OUTBOUND_DRAFT_ALREADY_SENT")
 
+        signature = resolve_signature(
+            self.session, self.tenant.organization_id, self.tenant.actor_user_id, signature_id
+        )
         sender = self.registry.get(provider_key)
         attempt = OutboundSendAttempt(
             organization_id=self.tenant.organization_id,
@@ -167,6 +172,8 @@ class OutboundSendService:
                         if self.unsubscribe_links is not None
                         else None
                     ),
+                    signature_html=signature.html if signature else None,
+                    signature_text=signature.text if signature else None,
                 )
             )
             if not result.accepted:

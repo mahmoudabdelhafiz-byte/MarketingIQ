@@ -73,6 +73,10 @@
     AGENT_COUNT_OUT_OF_RANGE: "Ask for between 1 and 10 companies per run.",
     AGENT_BUDGET_OUT_OF_RANGE: "The credit budget must be between 0 and 100.",
     AGENT_LAWFUL_BASIS_REQUIRED: "This person is in Saudi Arabia or Egypt: choose the lawful basis and say how it was obtained before approving.",
+    SIGNATURE_EMPTY: "The signature is empty after cleaning. Paste the signature text or HTML.",
+    SIGNATURE_TOO_LONG: "The signature is too long (20,000 characters at most).",
+    SIGNATURE_NAME_REQUIRED: "Give the signature a name and enter your name.",
+    SIGNATURE_LIMIT_REACHED: "You can keep up to 10 signatures. Delete one first.",
     AGENT_LANGUAGE_UNSUPPORTED: "The agent writes in English or Arabic.",
     AGENT_ITEM_NOT_WAITING: "This email was already decided.",
     AGENT_SEND_ALREADY_PROCESSED: "This email was already sent or cancelled.",
@@ -669,6 +673,7 @@
           link("#/automation", "Automation", "automation"),
           group("Setup"),
           link("#/products", "Products & ICPs", "products"),
+          link("#/signatures", "Email signatures", "signatures"),
           link("#/suppressions", "Do-not-contact list", "suppressions"),
           group("Reports"),
           link("#/reports", "Dashboard", "reports"),
@@ -713,6 +718,7 @@
     [/^#\/agent\/([^/]+)$/, "agent", (m) => viewAgentRun(m[1])],
     [/^#\/insights$/, "insights", () => viewInsights()],
     [/^#\/suppressions$/, "suppressions", () => viewSuppressions()],
+    [/^#\/signatures$/, "signatures", () => viewSignatures()],
     [/^#\/follow-ups$/, "follow-ups", () => viewFollowUps()],
     [/^#\/replies$/, "replies", () => viewReplies()],
     [/^#\/costs$/, "costs", () => viewCosts()],
@@ -2541,8 +2547,9 @@
       });
     };
 
-    const send = () => {
+    const send = async () => {
       const key = newKey();
+      const sig = await signatureSelect();
       const followUpsOn = h("input", { type: "checkbox", checked: true });
       const followUpMode = select([
         { value: "approve", label: "after I approve each one (Follow-ups page)" },
@@ -2560,7 +2567,8 @@
         [
           h("p", null, "Send this approved email to ", h("strong", null, contactName(draft.contact_id)), " now?"),
           h("div", { class: "email-preview" }, h("strong", null, draft.subject), "\n\n", draft.body),
-          h("p", { class: "muted small" }, "An unsubscribe link is added automatically. The email is sent once only."),
+          h("div", { class: "field" }, h("span", null, "Signature"), sig.el, sig.empty ? h("a", { class: "small", href: "#/signatures" }, "Add your signature") : null),
+          h("p", { class: "muted small" }, "Your signature and an unsubscribe link are added below the text. The email is sent once only."),
           h("label", { class: "check" }, followUpsOn, " Follow up if there is no reply: 2 short emails in the same thread, after 3 and 7 days. They stop automatically on any reply, bounce or unsubscribe."),
           h("div", { class: "field" }, h("span", null, "Follow-ups are sent"), followUpMode),
           h("details", null, h("summary", null, "Lawful basis (Saudi Arabia, Egypt — PDPL)"),
@@ -2577,6 +2585,7 @@
               follow_up_auto_send: followUpMode.value === "auto",
               lawful_basis: basis.value || null,
               lawful_basis_source: basisSource.value.trim() || null,
+              signature_id: sig.el.value || null,
             });
             if (attempt.status === "SENT") toast(attempt.follow_ups?.length ? `Email sent · ${attempt.follow_ups.length} follow-ups scheduled` : "Email sent");
             else toast(`Send failed: ${attempt.error_category || attempt.status}`, true);
@@ -3848,9 +3857,14 @@
         { value: "LEGAL_REVIEWED", label: "Other basis confirmed by counsel" },
       ]);
       const source = input({ maxlength: 500, placeholder: "How and when, e.g. \"Asked for details on LinkedIn, 1 Dec\"" });
+      const sigPick = select([{ value: "", label: "My default signature" }, { value: "NONE", label: "No signature" }]);
+      soft(get("/signatures"), []).then((list) => {
+        list.forEach((sg) => sigPick.insertBefore(h("option", { value: sg.id }, `${sg.label}${sg.is_default ? " (default)" : ""}`), sigPick.lastChild));
+        if (!list.length) sigPick.after(h("a", { class: "small sig-hint", href: "#/signatures" }, "Add your signature"));
+      });
       const approveBtn = h("button", { class: "btn primary" }, "Approve and schedule");
       approveBtn.onclick = () => run(approveBtn, async () => {
-        const payload = { subject: subject.value, body: body.value };
+        const payload = { subject: subject.value, body: body.value, signature_id: sigPick.value || null };
         if (item.needs_lawful_basis) {
           if (!basis.value || !source.value.trim()) throw new Error("Choose the lawful basis and say how it was obtained.");
           payload.lawful_basis = basis.value;
@@ -3882,7 +3896,8 @@
           : h("p", { class: "muted small" }, "No recent buying signal on their website; the email relies on the company profile."),
         item.draft_note ? h("p", { class: item.draft_source === "AI" ? "muted small" : "warn-note small" }, item.draft_note) : null,
         field("Subject", subject),
-        field("Email", body, "The unsubscribe link and your signature are added when it is sent."),
+        field("Email", body, "Your signature and the unsubscribe link are added below this text when it is sent."),
+        field("Signature", sigPick),
         item.needs_lawful_basis
           ? h("div", { class: "row" }, field("Lawful basis (Saudi/Egypt PDPL)", basis), field("How and when it was obtained", source))
           : null,
@@ -4192,6 +4207,114 @@
       h("div", { class: "card" }, h("h2", null, "By industry"), genericTable(industries)),
       cycle ? h("div", { class: "card" }, h("h2", null, "Cycle time"), jsonDetails("show", cycle)) : null,
     );
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Email signatures: who is writing (used in drafts) and the signature added when sending
+
+  const SIG_TAGS = new Set(["A", "B", "STRONG", "I", "EM", "U", "S", "BR", "P", "DIV", "SPAN", "FONT", "SMALL", "BIG", "SUB", "SUP", "HR", "IMG", "TABLE", "THEAD", "TBODY", "TFOOT", "TR", "TD", "TH", "UL", "OL", "LI", "CENTER", "H1", "H2", "H3", "H4", "BLOCKQUOTE"]);
+
+  // Builds a preview of server-cleaned signature HTML with DOM methods (no HTML injection).
+  function signaturePreview(html) {
+    const box = h("div", { class: "sig-preview" });
+    const doc = new DOMParser().parseFromString(`<body>${html || ""}</body>`, "text/html");
+    const copy = (node, into) => {
+      node.childNodes.forEach((child) => {
+        if (child.nodeType === Node.TEXT_NODE) return void into.append(document.createTextNode(child.textContent));
+        if (child.nodeType !== Node.ELEMENT_NODE) return;
+        if (!SIG_TAGS.has(child.tagName)) return void copy(child, into);
+        const el = document.createElement(child.tagName.toLowerCase());
+        for (const attr of child.attributes) {
+          const name = attr.name.toLowerCase();
+          if (name === "style") {
+            attr.value.split(";").forEach((decl) => {
+              const at = decl.indexOf(":");
+              if (at > 0) el.style.setProperty(decl.slice(0, at).trim(), decl.slice(at + 1).trim());
+            });
+          } else if (!name.startsWith("on")) {
+            el.setAttribute(name, attr.value);
+          }
+        }
+        if (el.tagName === "A") { el.target = "_blank"; el.rel = "noopener noreferrer"; }
+        copy(child, el);
+        into.append(el);
+      });
+    };
+    copy(doc.body, box);
+    return box;
+  }
+
+  async function viewSignatures() {
+    const list = await get("/signatures");
+    const editor = (item) => {
+      const label = input({ value: item?.label || "", maxlength: 80, placeholder: "Work signature" });
+      const name = input({ value: item?.sender_name || "", maxlength: 120, placeholder: "Mahmoud Abdelhafiz" });
+      const title = input({ value: item?.sender_title || "", maxlength: 120, placeholder: "Business Development Manager" });
+      const company = input({ value: item?.sender_company || "", maxlength: 160, placeholder: "Barmageyat" });
+      const code = h("textarea", { rows: 9, maxlength: 20000, dir: "ltr", placeholder: "Paste your signature here: HTML (for example copied from Outlook or Gmail's source) or plain text." });
+      code.value = item?.html || "";
+      const isDefault = h("input", { type: "checkbox", checked: item ? item.is_default : list.length === 0 });
+      const previewBox = h("div", { class: "sig-preview-wrap" }, item ? signaturePreview(item.html) : h("p", { class: "muted small" }, "The preview appears here."));
+      const previewBtn = h("button", { class: "btn small", type: "button" }, "Preview");
+      previewBtn.onclick = () => run(previewBtn, async () => {
+        const res = await post("/signatures/preview", { signature: code.value });
+        clear(previewBox);
+        previewBox.append(signaturePreview(res.html));
+      });
+      modal(item ? "Edit signature" : "New signature", [
+        field("Name of this signature", label),
+        h("div", { class: "row" }, field("Your name", name, "Used to introduce you in drafts: “My name is …”"), field("Your title", title)),
+        field("Company", company, "Leave empty to use your organization's name."),
+        field("Signature", code, "Links and images must use web addresses (https). Scripts and tracking code are removed."),
+        h("div", { class: "row" }, previewBtn),
+        previewBox,
+        h("label", { class: "check" }, isDefault, " Use by default for my emails"),
+      ], {
+        submitLabel: "Save signature",
+        onSubmit: async () => {
+          const body = { label: label.value.trim(), sender_name: name.value.trim(), sender_title: title.value.trim() || null, sender_company: company.value.trim() || null, signature: code.value, is_default: isDefault.checked };
+          if (item) await put(`/signatures/${item.id}`, body);
+          else await post("/signatures", body);
+          toast("Signature saved");
+          render();
+        },
+      });
+    };
+    const addBtn = h("button", { class: "btn primary" }, "Add signature");
+    addBtn.onclick = () => editor(null);
+    return h("div", null,
+      pageHead("Email signatures", "Your name and title introduce you in every draft; the signature is added below each email when it is sent.", [addBtn]),
+      list.length
+        ? h("div", { class: "sig-grid" }, list.map((item) => {
+            const edit = h("button", { class: "btn small" }, "Edit");
+            edit.onclick = () => editor(item);
+            const makeDefault = h("button", { class: "btn small" }, "Make default");
+            makeDefault.onclick = () => run(makeDefault, async () => { await post(`/signatures/${item.id}/default`, {}); render(); });
+            const remove = h("button", { class: "btn small danger" }, "Delete");
+            remove.onclick = () => run(remove, async () => {
+              if (!confirm(`Delete the signature “${item.label}”?`)) return;
+              await api("DELETE", orgPath(`/signatures/${item.id}`));
+              render();
+            });
+            return h("div", { class: "card" },
+              h("div", { class: "row spread" }, h("h2", null, item.label, " ", item.is_default ? badge("DEFAULT", "Default") : null), h("div", { class: "row" }, edit, item.is_default ? null : makeDefault, remove)),
+              h("p", { class: "muted small" }, [item.sender_name, item.sender_title, item.sender_company].filter(Boolean).join(" · ")),
+              signaturePreview(item.html),
+            );
+          }))
+        : h("div", { class: "card" }, h("div", { class: "empty" }, "No signature yet. Add one so drafts introduce you by name and your emails end with your signature.")),
+    );
+  }
+
+  // Signature picker for send dialogs: default first, then the others, then "no signature".
+  async function signatureSelect() {
+    const list = await soft(get("/signatures"), []);
+    const options = list.map((s) => ({ value: s.id, label: `${s.label}${s.is_default ? " (default)" : ""}` }));
+    options.push({ value: "NONE", label: "No signature" });
+    const el = select(options);
+    const def = list.find((s) => s.is_default);
+    if (def) el.value = def.id;
+    return { el, empty: list.length === 0 };
   }
 
   async function viewSuppressions() {
