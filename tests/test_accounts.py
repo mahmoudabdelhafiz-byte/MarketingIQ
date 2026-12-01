@@ -133,7 +133,7 @@ def test_request_access_approval_and_team_invitation(platform):
     invited = client.post(
         f"/api/v1/organizations/{org_id}/team/invites",
         headers=sara,
-        json={"email": "omar@acme.test", "role": "SALES_USER"},
+        json={"email": "omar@acme.test", "role": "MARKETING_USER"},
     )
     assert invited.status_code == 201
     invite = outbox.link("omar@acme.test", "/join")
@@ -141,7 +141,7 @@ def test_request_access_approval_and_team_invitation(platform):
     assert details == {
         "organization_name": "Acme Trading",
         "email": "omar@acme.test",
-        "role": "SALES_USER",
+        "role": "MARKETING_USER",
         "has_account": False,
     }
     accepted = client.post(
@@ -151,7 +151,7 @@ def test_request_access_approval_and_team_invitation(platform):
     assert accepted.status_code == 200
     omar = {"Authorization": f"Bearer {accepted.json()['access_token']}"}
     omar_me = client.get("/api/v1/me", headers=omar).json()
-    assert omar_me["memberships"][0]["role"] == "SALES_USER" and omar_me["email_verified"]
+    assert omar_me["memberships"][0]["role"] == "MARKETING_USER" and omar_me["email_verified"]
     assert client.post("/api/v1/invites/accept", json={"token": invite}).status_code == 409
 
     # The trial has two seats: both are used now.

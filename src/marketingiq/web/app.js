@@ -3213,8 +3213,7 @@
 
   const ROLE_LABELS = {
     ORGANIZATION_ADMIN: "Admin: everything, including team and mailbox",
-    MARKETING_USER: "Marketing: research, drafts, sending",
-    SALES_USER: "Sales: replies, meetings, pipeline",
+    MARKETING_USER: "Team member: research, drafts, sending, replies, meetings",
     READ_ONLY: "Read only",
   };
 
