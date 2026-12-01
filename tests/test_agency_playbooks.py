@@ -429,9 +429,9 @@ def test_gate_whatsapp_needs_opt_in_everywhere(session):
 
 
 def test_arabic_templates_carry_arabic_opt_out(session):
-    seeded, tenant = seed_cardiq(session)  # .sa domain -> Arabic, consent mode
+    seeded, tenant = seed_cardiq(session)  # .sa domain -> Arabic when "auto", consent mode
     steps = SequenceService(session, tenant, now=NOW).plan(
-        seeded["relationship"].id, seeded["product"].id, seeded["contact"].id
+        seeded["relationship"].id, seeded["product"].id, seeded["contact"].id, "auto"
     )
     assert all(s["language"] == "ar" for s in steps)
     breakup = next(s for s in steps if s["channel"] == "EMAIL_BREAKUP")

@@ -20,7 +20,7 @@ def _set_country(session, seeded, code):
 def test_template_draft_is_arabic_for_saudi_company(session):
     seeded = seed_campaign(session)
     _set_country(session, seeded, "SA")
-    draft = service_for(session, seeded).generate(*_ids(seeded))
+    draft = service_for(session, seeded).generate(*_ids(seeded), language="auto")
 
     assert draft.personalization_snapshot["language"] == "ar"
     assert draft.body.startswith("مرحباً Ava،")
@@ -35,6 +35,22 @@ def test_explicit_language_overrides_country(session):
     draft = service_for(session, seeded).generate(*_ids(seeded), language="en")
     assert draft.personalization_snapshot["language"] == "en"
     assert "Hi Ava," in draft.body
+
+
+def test_default_is_english_even_for_saudi_companies(session):
+    seeded = seed_campaign(session)
+    _set_country(session, seeded, "SA")
+    draft = service_for(session, seeded).generate(*_ids(seeded))
+    assert draft.personalization_snapshot["language"] == "en"
+    assert draft.body.startswith("Hi Ava,")
+
+
+def test_auto_language_setting_restores_country_choice(session, monkeypatch):
+    monkeypatch.setenv("DEFAULT_DRAFT_LANGUAGE", "auto")
+    seeded = seed_campaign(session)
+    _set_country(session, seeded, "EG")
+    draft = service_for(session, seeded).generate(*_ids(seeded))
+    assert draft.personalization_snapshot["language"] == "ar"
 
 
 def test_default_stays_english_without_country(session):
@@ -64,7 +80,7 @@ def test_ai_draft_requests_and_keeps_arabic(session):
     seeded = seed_campaign(session)
     _set_country(session, seeded, "AE")
     provider = ArabicProvider()
-    draft = _service(session, seeded, provider).generate(*_ids(seeded))
+    draft = _service(session, seeded, provider).generate(*_ids(seeded), language="auto")
 
     request = provider.requests[0]
     assert (request.language, request.language_name) == ("ar", "Arabic")
@@ -77,7 +93,9 @@ def test_ai_draft_requests_and_keeps_arabic(session):
 def test_ai_reply_in_wrong_language_falls_back_to_arabic_template(session):
     seeded = seed_campaign(session)
     _set_country(session, seeded, "SA")
-    draft = _service(session, seeded, FakeAIProvider()).generate(*_ids(seeded))  # English body
+    draft = _service(session, seeded, FakeAIProvider()).generate(  # English body
+        *_ids(seeded), language="auto"
+    )
     assert draft.personalization_snapshot["language"] == "ar"
     assert draft.body.startswith("مرحباً Ava،")
 

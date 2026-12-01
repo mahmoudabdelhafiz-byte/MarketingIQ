@@ -10,16 +10,19 @@ from marketingiq.application.campaigns import (
     ALIGNED_ROLE_MATCHES,
     DEFAULT_CTA,
     CampaignDraftService,
+    product_capabilities,
 )
 from marketingiq.application.decision_makers import targeting_block_reason
 from marketingiq.application.errors import ConflictError, NotFoundError
 from marketingiq.application.languages import (
     AUTO,
     LANGUAGES,
+    default_draft_language,
     language_name,
     pack,
     resolve_language,
 )
+from marketingiq.application.signatures import sender_identity
 from marketingiq.application.tenant import TenantContext
 from marketingiq.domain.campaign_ai import (
     CampaignAIAttemptStatus,
@@ -47,6 +50,7 @@ PROMPT_FIELDS = frozenset(
     {
         "company_name", "product_name", "product_value_proposition", "value_proposition",
         "buyer_role", "call_to_action", "recipient_first_name", "language",
+        "product_capabilities", "sender_name", "sender_title", "sender_company",
     }
 )  # fmt: skip
 
@@ -96,7 +100,9 @@ class GroundedAICampaignService:
         if company is None:
             raise NotFoundError("Company not found")
         try:
-            draft_language = resolve_language(language, self.base.company_country(company))
+            draft_language = resolve_language(
+                language or default_draft_language(), self.base.company_country(company)
+            )
         except ValueError as error:
             raise ConflictError("CAMPAIGN_DRAFT_LANGUAGE_UNSUPPORTED") from error
         cta = (call_to_action or pack(draft_language).default_cta).strip()
@@ -104,6 +110,9 @@ class GroundedAICampaignService:
 
         facts = self._approved_grounding_facts(qualification.fit_assessment_id)
         signals, angle, note = self._playbook_context(relationship, product, draft_language)
+        sender = sender_identity(
+            self.session, self.tenant.organization_id, self.tenant.actor_user_id
+        )
         request = CampaignAIRequest(
             company_name=company.canonical_name,
             recipient_first_name=contact.first_name.strip() if contact.first_name else None,
@@ -117,6 +126,10 @@ class GroundedAICampaignService:
             buying_signals=tuple(signals),
             segment_angle=angle,
             calendar_note=note,
+            sender_name=sender.name,
+            sender_title=sender.title,
+            sender_company=sender.company,
+            product_capabilities=tuple(product_capabilities(product)),
         )
         attempt = CampaignAIGenerationAttempt(
             organization_id=self.tenant.organization_id,

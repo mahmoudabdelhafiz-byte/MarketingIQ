@@ -24,6 +24,8 @@ class OutboundSendRequest(BaseModel):
         default=None, pattern="^(CONSENT|EXISTING_RELATIONSHIP|LEGAL_REVIEWED)$"
     )
     lawful_basis_source: str | None = Field(default=None, max_length=500)
+    # A saved signature id, "NONE" for no signature, or empty for the sender's default.
+    signature_id: str | None = Field(default=None, max_length=36)
 
 
 class FollowUpScheduleRequest(BaseModel):
@@ -97,6 +99,7 @@ def register_outbound_routes(
             idempotency_key=body.idempotency_key,
             lawful_basis=body.lawful_basis,
             lawful_basis_source=body.lawful_basis_source,
+            signature_id=body.signature_id,
         )
         output = _attempt_output(attempt)
         output["follow_ups"] = []

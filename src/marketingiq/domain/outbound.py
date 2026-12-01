@@ -52,6 +52,9 @@ class OutboundMessage:
     references: tuple[str, ...] = ()
     # Draft language: decides the wording of the unsubscribe footer.
     language: str = "en"
+    # Sender's saved signature (cleaned HTML and its plain-text version).
+    signature_html: str | None = None
+    signature_text: str | None = None
 
 
 @dataclass(frozen=True)

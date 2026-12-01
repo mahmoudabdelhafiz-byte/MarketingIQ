@@ -65,7 +65,7 @@ bearer = HTTPBearer(auto_error=False)
 WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
 PUBLIC_URL_ENV = "MARKETINGIQ_PUBLIC_URL"
 CONTENT_SECURITY_POLICY = (
-    "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+    "default-src 'self'; img-src 'self' data: https:; style-src 'self'; script-src 'self'; "
     "connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
 )
 
