@@ -30,12 +30,16 @@ class TokenResponse(Schema):
 class MembershipResponse(Schema):
     organization_id: str
     organization_name: str | None = None
+    organization_status: str | None = None
+    plan: str | None = None
     role: MembershipRole
 
 
 class MeResponse(Schema):
     id: str
     email: str
+    full_name: str | None = None
+    email_verified: bool = True
     is_super_admin: bool
     memberships: list[MembershipResponse]
 

@@ -3,7 +3,7 @@ changing settings only (no code changes).
 
 Settings (all optional):
 
-- ``APP_NAME``            product name shown everywhere (default ``MarketingIQ``)
+- ``APP_NAME``            product name shown everywhere (default ``ReachFits``)
 - ``APP_TAGLINE``         one-line description used in titles and the homepage
 - ``APP_OWNER``           company that runs the product (default ``Barmageyat``)
 - ``APP_OWNER_URL``       its website
@@ -22,8 +22,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-DEFAULT_NAME = "MarketingIQ"
-DEFAULT_TAGLINE = "The outbound agent that does its homework"
+DEFAULT_NAME = "ReachFits"
+DEFAULT_TAGLINE = "Reach the companies that fit"
 DEFAULT_OWNER = "Barmageyat"
 DEFAULT_OWNER_URL = "https://barmageyat.net"
 DEFAULT_CONTACT_URL = "https://barmageyat.net/get-in-touch/"

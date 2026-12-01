@@ -27,7 +27,7 @@ from marketingiq.domain.providers import (
 
 MAX_PUBLIC_BYTES = 1_000_000
 MAX_REDIRECTS = 3
-USER_AGENT = "MarketingIQ-PublicResearch/1.0 (+https://marketingiq.invalid/research-policy)"
+USER_AGENT = "ReachFits-PublicResearch/1.0 (+https://reachfits.com/research-policy)"
 
 
 class UnsafePublicUrl(ProviderError):

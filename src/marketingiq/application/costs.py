@@ -202,74 +202,7 @@ class CostReportService:
         }
 
     def _usage(self, org: str, start: datetime, end: datetime) -> dict[str, int]:
-        paid = (
-            ProviderUsage.organization_id == org,
-            ProviderUsage.requested_at >= start,
-            ProviderUsage.requested_at < end,
-            ProviderUsage.cache_hit.is_(False),
-        )
-        credit_rows = (*paid, ProviderUsage.provider_key.not_in(EMAIL_CHECKERS))
-        credits = self.session.scalar(
-            select(func.coalesce(func.sum(ProviderUsage.credits_used), 0)).where(*credit_rows)
-        )
-        # Hunter does not report credits per request; count each successful paid request as one.
-        estimated = self.session.scalar(
-            select(func.count(ProviderUsage.id)).where(
-                *credit_rows,
-                ProviderUsage.credits_used.is_(None),
-                ProviderUsage.success.is_(True),
-            )
-        )
-        # Reoon and ZeroBounce charge per completed check (not for "unknown" answers).
-        email_checks = self.session.scalar(
-            select(func.coalesce(func.sum(ProviderUsage.credits_used), 0)).where(
-                *paid,
-                ProviderUsage.provider_key.in_(EMAIL_CHECKERS),
-                ProviderUsage.success.is_(True),
-            )
-        )
-        campaign_in, campaign_out, campaign_calls = self.session.execute(
-            select(
-                func.coalesce(func.sum(CampaignAIGenerationAttempt.input_tokens), 0),
-                func.coalesce(func.sum(CampaignAIGenerationAttempt.output_tokens), 0),
-                func.count(CampaignAIGenerationAttempt.id),
-            ).where(
-                CampaignAIGenerationAttempt.organization_id == org,
-                CampaignAIGenerationAttempt.requested_at >= start,
-                CampaignAIGenerationAttempt.requested_at < end,
-            )
-        ).one()
-        searches = tokens_in = tokens_out = discovery_calls = reply_calls = 0
-        rows = self.session.scalars(
-            select(AuditLog.metadata_json).where(
-                AuditLog.organization_id == org,
-                AuditLog.action.in_(
-                    (AI_SEARCH_ACTION, REPLY_SUGGESTION_ACTION, PLAYBOOK_AI_ACTION)
-                ),
-                AuditLog.created_at >= start,
-                AuditLog.created_at < end,
-            )
-        )
-        for meta in rows:
-            data = meta or {}
-            if "searches" in data or data.get("context"):
-                discovery_calls += 1
-                searches += _int(data.get("searches"))
-            elif data.get("source") == "AI":
-                reply_calls += 1
-            else:
-                continue
-            tokens_in += _int(data.get("input_tokens"))
-            tokens_out += _int(data.get("output_tokens"))
-        return {
-            "provider_credits": int(credits or 0) + int(estimated or 0),
-            "provider_credits_estimated": int(estimated or 0),
-            "email_checks": int(email_checks or 0),
-            "ai_input_tokens": int(campaign_in or 0) + tokens_in,
-            "ai_output_tokens": int(campaign_out or 0) + tokens_out,
-            "ai_web_searches": searches,
-            "ai_calls": int(campaign_calls or 0) + discovery_calls + reply_calls,
-        }
+        return measure_usage(self.session, org, start, end)
 
     def _funnel(self, org: str, start: datetime, end: datetime) -> dict[str, int]:
         def count(query) -> int:
@@ -431,3 +364,75 @@ def _int(value: Any) -> int:
         return max(0, int(value or 0))
     except (TypeError, ValueError):
         return 0
+
+
+def measure_usage(session: Session, org: str, start: datetime, end: datetime) -> dict[str, int]:
+    """Paid usage of one organization between two moments (also used for plan limits)."""
+    paid = (
+        ProviderUsage.organization_id == org,
+        ProviderUsage.requested_at >= start,
+        ProviderUsage.requested_at < end,
+        ProviderUsage.cache_hit.is_(False),
+    )
+    credit_rows = (*paid, ProviderUsage.provider_key.not_in(EMAIL_CHECKERS))
+    credits = session.scalar(
+        select(func.coalesce(func.sum(ProviderUsage.credits_used), 0)).where(*credit_rows)
+    )
+    # Hunter does not report credits per request; count each successful paid request as one.
+    estimated = session.scalar(
+        select(func.count(ProviderUsage.id)).where(
+            *credit_rows,
+            ProviderUsage.credits_used.is_(None),
+            ProviderUsage.success.is_(True),
+        )
+    )
+    # Reoon and ZeroBounce charge per completed check (not for "unknown" answers).
+    email_checks = session.scalar(
+        select(func.coalesce(func.sum(ProviderUsage.credits_used), 0)).where(
+            *paid,
+            ProviderUsage.provider_key.in_(EMAIL_CHECKERS),
+            ProviderUsage.success.is_(True),
+        )
+    )
+    campaign_in, campaign_out, campaign_calls = session.execute(
+        select(
+            func.coalesce(func.sum(CampaignAIGenerationAttempt.input_tokens), 0),
+            func.coalesce(func.sum(CampaignAIGenerationAttempt.output_tokens), 0),
+            func.count(CampaignAIGenerationAttempt.id),
+        ).where(
+            CampaignAIGenerationAttempt.organization_id == org,
+            CampaignAIGenerationAttempt.requested_at >= start,
+            CampaignAIGenerationAttempt.requested_at < end,
+        )
+    ).one()
+    searches = tokens_in = tokens_out = discovery_calls = reply_calls = 0
+    rows = session.scalars(
+        select(AuditLog.metadata_json).where(
+            AuditLog.organization_id == org,
+            AuditLog.action.in_(
+                (AI_SEARCH_ACTION, REPLY_SUGGESTION_ACTION, PLAYBOOK_AI_ACTION)
+            ),
+            AuditLog.created_at >= start,
+            AuditLog.created_at < end,
+        )
+    )
+    for meta in rows:
+        data = meta or {}
+        if "searches" in data or data.get("context"):
+            discovery_calls += 1
+            searches += _int(data.get("searches"))
+        elif data.get("source") == "AI":
+            reply_calls += 1
+        else:
+            continue
+        tokens_in += _int(data.get("input_tokens"))
+        tokens_out += _int(data.get("output_tokens"))
+    return {
+        "provider_credits": int(credits or 0) + int(estimated or 0),
+        "provider_credits_estimated": int(estimated or 0),
+        "email_checks": int(email_checks or 0),
+        "ai_input_tokens": int(campaign_in or 0) + tokens_in,
+        "ai_output_tokens": int(campaign_out or 0) + tokens_out,
+        "ai_web_searches": searches,
+        "ai_calls": int(campaign_calls or 0) + discovery_calls + reply_calls,
+    }

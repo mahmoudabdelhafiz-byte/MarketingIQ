@@ -104,7 +104,7 @@ class SMTPEmailSender:
         email["To"] = message.recipient
         email["Subject"] = message.subject
         email["Message-ID"] = make_msgid()
-        email["X-MarketingIQ-Idempotency-Key"] = message.idempotency_key
+        email["X-ReachFits-Idempotency-Key"] = message.idempotency_key
         if message.in_reply_to:
             email["In-Reply-To"] = message.in_reply_to
         if message.references:

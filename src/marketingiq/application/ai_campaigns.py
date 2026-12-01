@@ -22,6 +22,7 @@ from marketingiq.application.languages import (
     pack,
     resolve_language,
 )
+from marketingiq.application.plans import AI, within_allowance
 from marketingiq.application.signatures import sender_identity
 from marketingiq.application.tenant import TenantContext
 from marketingiq.domain.campaign_ai import (
@@ -150,6 +151,8 @@ class GroundedAICampaignService:
         self.session.flush()
 
         try:
+            if not within_allowance(self.session, self.tenant.organization_id, AI, self.now):
+                raise CampaignAIProviderError("PLAN_LIMIT_AI")
             result = self.provider.generate(request)
             self._validate_ai_result(
                 result.subject,

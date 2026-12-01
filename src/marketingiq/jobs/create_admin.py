@@ -163,7 +163,7 @@ def _read_password(confirm: bool) -> str:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Create or update a MarketingIQ org admin")
+    parser = argparse.ArgumentParser(description="Create or update a ReachFits org admin")
     parser.add_argument("--email", required=True)
     parser.add_argument("--org-name", default="Barmageyat")
     parser.add_argument("--org-slug", default="barmageyat")

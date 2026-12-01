@@ -53,6 +53,7 @@ from marketingiq.application.email_patterns import (
 )
 from marketingiq.application.email_policy import is_sendable
 from marketingiq.application.errors import ConflictError, NotFoundError
+from marketingiq.application.plans import AI, within_allowance
 from marketingiq.application.role_resolver import (
     PersonaSpec,
     PersonCandidate,
@@ -782,7 +783,12 @@ class DecisionMakerService:
         self._published = dict(getattr(scan, "emails", {}) or {})
         report.published_emails_found = len(self._published)
         people = [(page, person) for page in scan.pages for person in page.people]
-        if not people and self.ai_client is not None and self.ai_client.configured:
+        if (
+            not people
+            and self.ai_client is not None
+            and self.ai_client.configured
+            and within_allowance(self.session, self.tenant.organization_id, AI, self.now)
+        ):
             people = self._ai_extract(rel, company_name, scan.pages, report)
         usage.success = bool(scan.pages) or not scan.errors
         usage.response_status = (

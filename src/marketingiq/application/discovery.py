@@ -27,6 +27,7 @@ from marketingiq.application.automation_policies import _as_utc, _next_run_after
 from marketingiq.application.companies import CompanyService, normalize_domain
 from marketingiq.application.errors import NotFoundError
 from marketingiq.application.orchestration import AutomationOrchestrationService
+from marketingiq.application.plans import AI, PlanLimitProviderError, within_allowance
 from marketingiq.application.research import ProviderRegistry
 from marketingiq.application.tenant import TenantContext
 from marketingiq.domain.discovery import (
@@ -117,6 +118,8 @@ def _check_budget(
         ai_daily_limit()
     ):
         raise DiscoveryDailyLimitReached("Daily AI discovery search limit reached")
+    if _costs_credits(provider) and not within_allowance(session, organization_id, AI, now):
+        raise PlanLimitProviderError("Monthly AI allowance used up")
 
 
 def _start_spend(

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from marketingiq.application.authorization import Permission, require_permission
 from marketingiq.application.errors import ConflictError, NotFoundError
 from marketingiq.application.fit_freshness import FitAssessmentFreshnessService
+from marketingiq.application.plans import CREDITS, ensure_allowance
 from marketingiq.application.tenant import TenantContext
 from marketingiq.domain.models import (
     AuditLog,
@@ -130,6 +131,8 @@ class ContactDiscoveryService:
         if cached:
             usage.cache_hit, usage.success, usage.response_status = True, True, "CACHED"
             usage.credits_used, usage.completed_at = 0, self.now
+        elif provider.key != "PUBLIC_WEB":
+            ensure_allowance(self.session, self.tenant.organization_id, CREDITS, self.now)
         return usage, cached
 
     def discover(

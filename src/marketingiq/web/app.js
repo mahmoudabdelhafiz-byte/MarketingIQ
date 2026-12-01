@@ -9,7 +9,7 @@
 (() => {
   const TOKEN_KEY = "marketingiq.token";
   const meta = (name, fallback) => document.querySelector(`meta[name="${name}"]`)?.content || fallback;
-  const BRAND = { name: meta("app-name", "MarketingIQ"), tagline: meta("app-tagline", "") };
+  const BRAND = { name: meta("app-name", "ReachFits"), tagline: meta("app-tagline", "") };
   const ORG_KEY = "marketingiq.org";
 
   const CRITERION_KINDS = [
@@ -73,6 +73,21 @@
     AGENT_COUNT_OUT_OF_RANGE: "Ask for between 1 and 10 companies per run.",
     AGENT_BUDGET_OUT_OF_RANGE: "The credit budget must be between 0 and 100.",
     AGENT_LAWFUL_BASIS_REQUIRED: "This person is in Saudi Arabia or Egypt: choose the lawful basis and say how it was obtained before approving.",
+    PLAN_LIMIT_CREDITS: "This month's data credits are used up. Lookups resume next month, or ask us to change your plan.",
+    PLAN_LIMIT_AI: "This month's AI allowance is used up. Drafts use templates until next month, or ask us to change your plan.",
+    PLAN_LIMIT_SEATS: "Your plan has no free seats. Remove someone or ask us to change your plan.",
+    MAILBOX_NOT_SET_UP: "Add your mailbox first (Account → Mailbox).",
+    MAILBOX_FROM_INVALID: "Enter a valid From email address.",
+    MAILBOX_HOST_INVALID: "Enter the server name, for example smtp.your-provider.com.",
+    MAILBOX_PORT_INVALID: "Enter a port between 1 and 65535.",
+    MAILBOX_PASSWORD_REQUIRED: "Enter the mailbox password.",
+    INVITE_ALREADY_MEMBER: "This person is already in your organization.",
+    INVITE_ROLE_INVALID: "Choose a role.",
+    ACCOUNT_EMAIL_INVALID: "Enter a valid email address.",
+    TEAM_LAST_ADMIN: "Keep at least one admin in the organization.",
+    TEAM_CANNOT_REMOVE_SELF: "You can't remove yourself. Ask another admin.",
+    ORGANIZATION_IS_YOURS: "That's your own organization; it can't be paused from here.",
+    OUTBOUND_PROVIDER_NOT_CONFIGURED: "Add your mailbox first (Account → Mailbox) before sending.",
     CALENDAR_NOT_CONNECTED: "Connect your Google or Microsoft 365 calendar first (Meetings page).",
     CALENDAR_RECONNECT_NEEDED: "Calendar access has expired. Reconnect your calendar on the Meetings page.",
     CALENDAR_UNAVAILABLE: "Your calendar didn't answer. Try again in a minute.",
@@ -593,6 +608,10 @@
           field("Email", email),
           field("Password", password),
           submit,
+          h("p", { class: "login-links small" },
+            h("a", { href: "/forgot-password" }, "Forgot your password?"),
+            h("a", { href: "/signup" }, `New to ${BRAND.name}? Request access`),
+          ),
         ),
       ),
     );
@@ -631,6 +650,11 @@
     if (!memberships.some((m) => m.organization_id === state.orgId)) {
       state.orgId = memberships[0].organization_id;
       safeSet(ORG_KEY, state.orgId);
+    }
+    const active = currentMembership();
+    if (active && active.organization_status && active.organization_status !== "ACTIVE") {
+      renderAccountStatus(active);
+      return;
     }
     if (!location.hash || location.hash === "#" || location.hash === "#/") location.hash = "#/dashboard";
     else render();
@@ -695,6 +719,10 @@
           link("#/reports", "Dashboard", "reports"),
           link("#/insights", "Insights", "insights"),
           link("#/costs", "Costs", "costs"),
+          group("Account"),
+          link("#/team", "Team and plan", "team"),
+          link("#/mailbox", "Mailbox", "mailbox"),
+          state.me.is_super_admin ? link("#/admin", "Organizations", "admin") : null,
         ),
         h("div", { class: "spacer" }),
         orgSwitch,
@@ -735,6 +763,9 @@
     [/^#\/insights$/, "insights", () => viewInsights()],
     [/^#\/suppressions$/, "suppressions", () => viewSuppressions()],
     [/^#\/signatures$/, "signatures", () => viewSignatures()],
+    [/^#\/team$/, "team", () => viewTeam()],
+    [/^#\/mailbox$/, "mailbox", () => viewMailbox()],
+    [/^#\/admin$/, "admin", () => viewAdmin()],
     [/^#\/follow-ups$/, "follow-ups", () => viewFollowUps()],
     [/^#\/replies$/, "replies", () => viewReplies()],
     [/^#\/meetings(?:\/([a-z-]+))?$/, "meetings", (m) => viewMeetings(m[1])],
@@ -3174,6 +3205,246 @@
               { label: "Notes", render: (m) => h("span", { class: "muted small" }, m.outcome_note || "") },
             ], past))
         : null,
+    );
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // SaaS: account status, team, plan usage, mailbox, platform admin
+
+  const ROLE_LABELS = {
+    ORGANIZATION_ADMIN: "Admin: everything, including team and mailbox",
+    MARKETING_USER: "Team member: research, drafts, sending, replies, meetings",
+    READ_ONLY: "Read only",
+  };
+
+  function renderAccountStatus(membership) {
+    const root = clear(document.getElementById("app"));
+    const pending = membership.organization_status === "PENDING";
+    const resend = h("button", { class: "btn" }, "Send the confirmation email again");
+    resend.onclick = () => run(resend, () => api("POST", "/api/v1/auth/resend-verification", {}), "Confirmation email sent");
+    root.append(
+      h("div", { class: "login-wrap" },
+        h("div", { class: "card login-card" },
+          h("a", { class: "brand", href: "/" }, h("img", { src: "/static/favicon.svg", alt: "" }), BRAND.name),
+          h("h1", { class: "login-title" }, pending ? "Your request is being reviewed" : "This account is not active"),
+          h("p", null, pending
+            ? `Thanks for signing up ${membership.organization_name || ""}. We review each request and email you as soon as it's approved, usually within one working day.`
+            : "Access for this organization has been paused. Contact us if you think this is a mistake."),
+          pending && !state.me.email_verified ? h("p", { class: "muted" }, `Please also confirm your email address (${state.me.email}) using the link we sent.`) : null,
+          h("div", { class: "row" }, pending && !state.me.email_verified ? resend : null, h("button", { class: "btn", onclick: () => logout() }, "Sign out")),
+        ),
+      ),
+    );
+  }
+
+  const meterRow = (label, meter, unit) => {
+    const limit = meter.limit;
+    const pct = limit ? Math.min(100, Math.round((meter.used / Math.max(limit, 1)) * 100)) : 0;
+    return h("div", { class: "meter-row" },
+      h("div", { class: "row between" }, h("strong", null, label), h("span", { class: "small" }, limit == null ? `${meter.used} ${unit} · no limit` : `${meter.used} of ${limit} ${unit}`)),
+      limit == null ? null : h("div", { class: `meter ${pct >= 90 ? "warn" : ""}` }, h("span", { class: `fill w${Math.round(pct / 5) * 5}` })),
+    );
+  };
+
+  function planCard(plan) {
+    return h("div", { class: "card" },
+      h("div", { class: "card-head" }, h("h2", null, "Plan and usage this month"), badge("ACTIVE", plan.plan_name)),
+      meterRow("Company and people data", plan.credits, "credits"),
+      meterRow("AI writing and searches", plan.ai, "actions"),
+      meterRow("Team members", plan.seats, "seats"),
+      h("p", { class: "muted small" }, "Usage resets on the 1st of each month. When data credits run out, lookups pause; when AI actions run out, drafts use templates. Contact us to change your plan."),
+    );
+  }
+
+  async function viewTeam() {
+    const data = await get("/team");
+    const manage = data.can_manage;
+    const inviteBtn = h("button", { class: "btn primary", disabled: !manage }, "Invite someone");
+    inviteBtn.onclick = () => {
+      const email = input({ type: "email", required: true, maxlength: 320 });
+      const role = select(Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label })), { value: "MARKETING_USER" });
+      modal("Invite a team member", [field("Email", email), field("Role", role)], {
+        submitLabel: "Send invitation",
+        onSubmit: async () => {
+          await post("/team/invites", { email: email.value.trim(), role: role.value });
+          toast("Invitation sent");
+          render();
+        },
+      });
+    };
+    const roleControl = (m) => {
+      if (!manage) return h("span", null, humanize(m.role));
+      const pick = select(Object.keys(ROLE_LABELS).map((value) => ({ value, label: humanize(value) })), { value: m.role });
+      pick.onchange = () => run(pick, () => put(`/team/members/${m.user_id}`, { role: pick.value }), "Role changed").catch(() => render());
+      return pick;
+    };
+    return h("div", null,
+      pageHead("Team", "People in your organization and what each can do.", [inviteBtn]),
+      h("div", { class: "card" }, h("h2", null, `Members (${data.members.length})`),
+        table([
+          { label: "Person", render: (m) => h("div", null, h("strong", null, m.full_name || m.email), m.is_you ? " (you)" : "", h("div", { class: "muted small" }, m.email)) },
+          { label: "Role", render: roleControl },
+          { label: "Joined", render: (m) => fmtDate(m.joined_at) },
+          { label: "", render: (m) => {
+            if (!manage || m.is_you) return "";
+            const b = h("button", { class: "btn small danger" }, "Remove");
+            b.onclick = () => run(b, async () => {
+              if (!confirm(`Remove ${m.email} from the organization?`)) return;
+              await api("DELETE", orgPath(`/team/members/${m.user_id}`));
+              render();
+            }, "Removed");
+            return b;
+          } },
+        ], data.members)),
+      manage && data.invites.length
+        ? h("div", { class: "card" }, h("h2", null, "Invitations waiting"),
+            table([
+              { label: "Email", render: (i) => i.email },
+              { label: "Role", render: (i) => humanize(i.role) },
+              { label: "Expires", render: (i) => fmtDate(i.expires_at) },
+              { label: "", render: (i) => {
+                const b = h("button", { class: "btn small" }, "Cancel");
+                b.onclick = () => run(b, async () => { await api("DELETE", orgPath(`/team/invites/${i.id}`)); render(); }, "Invitation cancelled");
+                return b;
+              } },
+            ], data.invites))
+        : null,
+      planCard(data.plan),
+    );
+  }
+
+  async function viewMailbox() {
+    const data = await get("/mailbox");
+    const box = data.mailbox || {};
+    const admin = currentMembership()?.role === "ORGANIZATION_ADMIN";
+    const v = (x) => (x == null ? "" : String(x));
+    const fromName = input({ value: v(box.from_name), maxlength: 120, placeholder: "Your company or your name" });
+    const fromEmail = input({ type: "email", value: v(box.from_email), maxlength: 320, required: true, placeholder: "sales@your-company.com" });
+    const smtpHost = input({ value: v(box.smtp_host), maxlength: 255, required: true, placeholder: "smtp.your-provider.com" });
+    const smtpPort = input({ type: "number", value: v(box.smtp_port || 587), min: 1, max: 65535 });
+    const security = (value) => select([{ value: "STARTTLS", label: "STARTTLS (usually 587 / 143)" }, { value: "SSL", label: "SSL/TLS (usually 465 / 993)" }], { value });
+    const smtpSecurity = security(box.smtp_security || "STARTTLS");
+    const smtpUser = input({ value: v(box.smtp_username), maxlength: 320, placeholder: "Usually the email address" });
+    const smtpPass = input({ type: "password", maxlength: 500, autocomplete: "new-password", placeholder: data.mailbox ? "Saved. Leave empty to keep it" : "" });
+    const imapHost = input({ value: v(box.imap_host), maxlength: 255, placeholder: "imap.your-provider.com" });
+    const imapPort = input({ type: "number", value: v(box.imap_port || 993), min: 1, max: 65535 });
+    const imapSecurity = security(box.imap_security || "SSL");
+    const imapUser = input({ value: v(box.imap_username), maxlength: 320, placeholder: "Leave empty to use the sending login" });
+    const imapPass = input({ type: "password", maxlength: 500, autocomplete: "new-password", placeholder: "Leave empty to use the sending password" });
+    const folder = input({ value: v(box.imap_folder || "INBOX"), maxlength: 120 });
+    const form = h("form", { class: "card" },
+      h("h2", null, "Sending"),
+      h("div", { class: "form-grid" }, field("From name", fromName), field("From email", fromEmail)),
+      h("div", { class: "form-grid" }, field("SMTP server", smtpHost), field("Port", smtpPort)),
+      h("div", { class: "form-grid" }, field("Security", smtpSecurity), field("Login", smtpUser)),
+      field("Password", smtpPass, "For Google Workspace or Microsoft 365, use an app password."),
+      h("h2", null, "Reading replies"),
+      h("p", { class: "muted small" }, "Optional but recommended: replies and bounces are found automatically, and follow-ups stop when someone answers."),
+      h("div", { class: "form-grid" }, field("IMAP server", imapHost), field("Port", imapPort)),
+      h("div", { class: "form-grid" }, field("Security", imapSecurity), field("Folder", folder)),
+      h("div", { class: "form-grid" }, field("Login", imapUser), field("Password", imapPass)),
+    );
+    const save = h("button", { class: "btn primary", type: "submit", disabled: !admin }, data.mailbox ? "Save changes" : "Save mailbox");
+    form.append(h("div", { class: "row" }, save));
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      run(save, async () => {
+        await put("/mailbox", {
+          from_name: fromName.value.trim() || null, from_email: fromEmail.value.trim(),
+          smtp_host: smtpHost.value.trim(), smtp_port: Number(smtpPort.value), smtp_security: smtpSecurity.value,
+          smtp_username: smtpUser.value.trim() || null, smtp_password: smtpPass.value || null,
+          imap_host: imapHost.value.trim() || null, imap_port: imapHost.value.trim() ? Number(imapPort.value) : null,
+          imap_security: imapHost.value.trim() ? imapSecurity.value : null,
+          imap_username: imapUser.value.trim() || null, imap_password: imapPass.value || null,
+          imap_folder: folder.value.trim() || null,
+        });
+        render();
+      }, "Mailbox saved. Send a test to check it.");
+    };
+    const testBtn = h("button", { class: "btn", disabled: !admin || !data.mailbox }, "Send a test email");
+    testBtn.onclick = () => run(testBtn, async () => {
+      const r = await post("/mailbox/test", {});
+      const words = { OK: "works", LOGIN_FAILED: "login failed (check the login and password)", SERVER_UNREACHABLE: "server not reachable (check server, port and security)", REJECTED: "message rejected", NOT_CONFIGURED: "not set up", FOLDER_NOT_FOUND: "folder not found", PASSWORD_UNREADABLE: "password must be entered again" };
+      toast(`Sending: ${words[r.sending] || r.sending}${r.reading ? ` · Reading replies: ${words[r.reading] || r.reading}` : ""}`, r.sending !== "OK" || (r.reading && r.reading !== "OK"));
+      render();
+    });
+    const status = data.mailbox
+      ? data.mailbox.verified_at
+        ? badge("CONNECTED", "Tested and working")
+        : data.mailbox.last_error ? badge("FAILED", "Test failed") : badge("NOT_CONFIGURED", "Not tested yet")
+      : badge("NOT_CONFIGURED", "Not set up");
+    return h("div", null,
+      pageHead("Mailbox", "The email account your emails are sent from and replies are read from. Prospects see this address.", [testBtn]),
+      h("div", { class: "card" },
+        h("div", { class: "card-head" }, h("h2", null, data.mailbox ? data.mailbox.from_email : "No mailbox yet"), status),
+        data.mailbox?.last_error ? h("p", { class: "error-text" }, data.mailbox.last_error) : null,
+        !data.mailbox && data.uses_platform_mailbox ? h("p", { class: "muted" }, "This organization currently sends through the server's mailbox settings. Add a mailbox here to send from your own address instead.") : null,
+        !data.mailbox && !data.uses_platform_mailbox ? h("p", null, "Add your mailbox before sending. Nothing is sent until it's set up.") : null,
+        !admin ? h("p", { class: "muted small" }, "Only organization admins can change the mailbox.") : null,
+        data.mailbox && admin ? (() => {
+          const b = h("button", { class: "btn small danger" }, "Remove mailbox");
+          b.onclick = () => run(b, async () => { if (!confirm("Remove this mailbox? Sending stops until a mailbox is added again.")) return; await api("DELETE", orgPath("/mailbox")); render(); }, "Mailbox removed");
+          return b;
+        })() : null,
+      ),
+      form,
+    );
+  }
+
+  async function viewAdmin() {
+    if (!state.me.is_super_admin) return h("div", { class: "card" }, h("p", null, "Only the platform owner can open this page."));
+    const [orgs, plans] = await Promise.all([api("GET", "/api/v1/admin/organizations"), api("GET", "/api/v1/admin/plans")]);
+    const setStatus = (o, statusValue, label, message) => {
+      const b = h("button", { class: `btn small ${statusValue === "ACTIVE" ? "primary" : statusValue === "PENDING" ? "" : "danger"}` }, label);
+      b.onclick = () => run(b, async () => {
+        if (statusValue !== "ACTIVE" && !confirm(`${label} ${o.name}?`)) return;
+        await api("POST", `/api/v1/admin/organizations/${o.id}/status`, { status: statusValue });
+        render();
+      }, message);
+      return b;
+    };
+    const editPlan = (o) => {
+      const plan = select(plans.map((p) => ({ value: p.key, label: `${p.name}${p.credits == null ? " (no limits)" : `: ${p.credits} credits, ${p.ai} AI, ${p.seats} seats`}` })), { value: o.usage.plan });
+      const num = (value) => input({ type: "number", min: 0, value: value == null ? "" : String(value), placeholder: "Plan default" });
+      const credits = num(o.credit_limit);
+      const ai = num(o.ai_limit);
+      const seats = num(o.seat_limit);
+      const platform = h("input", { type: "checkbox", checked: o.uses_platform_mailbox });
+      modal(`Plan: ${o.name}`, [
+        field("Plan", plan),
+        h("div", { class: "form-grid" }, field("Data credits / month", credits), field("AI actions / month", ai)),
+        field("Seats", seats, "Leave a limit empty to use the plan's."),
+        h("label", { class: "check" }, platform, " May send through the server's mailbox (only your own organizations)"),
+      ], {
+        submitLabel: "Save plan",
+        onSubmit: async () => {
+          const n = (x) => (x.value === "" ? null : Number(x.value));
+          await api("PUT", `/api/v1/admin/organizations/${o.id}/plan`, { plan: plan.value, credit_limit: n(credits), ai_limit: n(ai), seat_limit: n(seats), uses_platform_mailbox: platform.checked });
+          toast("Plan saved");
+          render();
+        },
+      });
+    };
+    const pending = orgs.filter((o) => o.status === "PENDING");
+    const columns = [
+      { label: "Organization", render: (o) => h("div", null, h("strong", null, o.name), h("div", { class: "muted small" }, [o.website, o.country_code, `since ${fmtDate(o.created_at)}`].filter(Boolean).join(" · ")), o.signup_note ? h("div", { class: "small" }, o.signup_note) : null) },
+      { label: "Owner", render: (o) => h("div", null, o.owner_name || "", h("div", { class: "muted small" }, o.owner_email || ""), o.owner_verified ? null : h("div", { class: "small" }, badge("PENDING", "Email not confirmed"))) },
+      { label: "Status", render: (o) => badge(o.status === "ACTIVE" ? "ACTIVE" : o.status === "PENDING" ? "PENDING" : "FAILED", humanize(o.status)) },
+      { label: "Plan and usage", render: (o) => h("div", { class: "small" }, h("strong", null, o.usage.plan_name), h("div", { class: "muted" }, `Data ${o.usage.credits.used}${o.usage.credits.limit == null ? "" : `/${o.usage.credits.limit}`} · AI ${o.usage.ai.used}${o.usage.ai.limit == null ? "" : `/${o.usage.ai.limit}`} · Seats ${o.usage.seats.used}${o.usage.seats.limit == null ? "" : `/${o.usage.seats.limit}`}`)) },
+      { label: "", render: (o) => {
+        const edit = h("button", { class: "btn small" }, "Plan");
+        edit.onclick = () => editPlan(o);
+        const actions = [edit];
+        if (o.status === "PENDING") actions.unshift(setStatus(o, "ACTIVE", "Approve", "Approved; the owner has been emailed"), setStatus(o, "REJECTED", "Decline", "Declined"));
+        else if (o.status === "ACTIVE") actions.push(setStatus(o, "SUSPENDED", "Suspend", "Suspended"));
+        else actions.push(setStatus(o, "ACTIVE", "Reactivate", "Reactivated"));
+        return h("div", { class: "row" }, actions);
+      } },
+    ];
+    return h("div", null,
+      pageHead("Organizations", "Approve new sign-ups, set plans and watch usage. Billing is handled outside the app."),
+      pending.length ? h("div", { class: "card" }, h("h2", null, `Waiting for approval (${pending.length})`), table(columns, pending)) : null,
+      h("div", { class: "card" }, h("h2", null, `All organizations (${orgs.length})`), table(columns, orgs)),
     );
   }
 
