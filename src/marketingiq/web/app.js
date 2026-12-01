@@ -4587,9 +4587,9 @@
     const list = await get("/signatures");
     const editor = (item) => {
       const label = input({ value: item?.label || "", maxlength: 80, placeholder: "Work signature" });
-      const name = input({ value: item?.sender_name || "", maxlength: 120, placeholder: "Mahmoud Abdelhafiz" });
-      const title = input({ value: item?.sender_title || "", maxlength: 120, placeholder: "Business Development Manager" });
-      const company = input({ value: item?.sender_company || "", maxlength: 160, placeholder: "Barmageyat" });
+      const name = input({ value: item?.sender_name || "", maxlength: 120, placeholder: "Your full name" });
+      const title = input({ value: item?.sender_title || "", maxlength: 120, placeholder: "Your job title" });
+      const company = input({ value: item?.sender_company || "", maxlength: 160, placeholder: "Your company" });
       const code = h("textarea", { rows: 9, maxlength: 20000, dir: "ltr", placeholder: "Paste your signature here: HTML (for example copied from Outlook or Gmail's source) or plain text." });
       code.value = item?.html || "";
       const isDefault = h("input", { type: "checkbox", checked: item ? item.is_default : list.length === 0 });
@@ -4602,7 +4602,7 @@
       });
       modal(item ? "Edit signature" : "New signature", [
         field("Name of this signature", label),
-        h("div", { class: "row" }, field("Your name", name, "Used to introduce you in drafts: “My name is …”"), field("Your title", title)),
+        h("div", { class: "form-grid" }, field("Your name", name, "Used to introduce you in drafts: “My name is …”"), field("Your title", title)),
         field("Company", company, "Leave empty to use your organization's name."),
         field("Signature", code, "Links and images must use web addresses (https). Scripts and tracking code are removed."),
         h("div", { class: "row" }, previewBtn),
