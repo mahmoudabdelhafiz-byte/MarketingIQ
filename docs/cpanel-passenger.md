@@ -138,6 +138,9 @@ application root differs:
 */5 * * * * cd /home/<cpanel-user>/<application-root> && . /home/<cpanel-user>/virtualenv/<application-root>/3.12/bin/activate && eval "$(python -m marketingiq.jobs.print_htaccess_env)" && python -m marketingiq.jobs.run_campaign_agent >> /home/<cpanel-user>/logs/miq-agent.log 2>&1
 ```
 
+Each deploy adds the campaign agent, reply detection (mailbox) and follow-up jobs if they are
+missing, and reports whether `IMAP_HOST`, `IMAP_USERNAME` and `IMAP_PASSWORD` are set.
+
 The campaign agent job advances agent runs while the agent page is closed and sends approved
 emails at the recipient's working hour; without it, approved emails go out only while the agent
 page is open.

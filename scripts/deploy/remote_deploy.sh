@@ -166,27 +166,53 @@ fi
 
 # The campaign agent's background job (advances agent runs, sends approved emails on time).
 # Added once; existing cron lines are left as they are.
+# Background jobs: the campaign agent (every 5 min), reply detection (every 10 min) and
+# follow-ups (every 15 min). Each is added once; existing cron lines are left as they are.
 cron_note=""
 if command -v crontab >/dev/null 2>&1; then
   mkdir -p "$HOME/logs"
-  agent_job="*/5 * * * * cd $APP_ROOT && . $APP_VENV && eval \"\$(python -m marketingiq.jobs.print_htaccess_env)\" && python -m marketingiq.jobs.run_campaign_agent >> $HOME/logs/miq-agent.log 2>&1"
-  current_cron=$(crontab -l 2>/dev/null || true)
-  if printf '%s\n' "$current_cron" | grep -q "marketingiq.jobs.run_campaign_agent"; then
-    cron_note="Campaign agent cron: already installed"
-  elif printf '%s\n%s\n' "$current_cron" "$agent_job" | sed '/^$/d' | crontab - 2>/dev/null; then
-    cron_note="Campaign agent cron: installed (every 5 minutes)"
-  else
-    cron_note="Campaign agent cron: could not be installed; add it in cPanel Cron Jobs"
-  fi
+  job_line() {
+    printf '%s cd %s && . %s && eval "$(python -m marketingiq.jobs.print_htaccess_env)" && python -m marketingiq.jobs.%s >> %s/logs/%s.log 2>&1' \
+      "$1" "$APP_ROOT" "$APP_VENV" "$2" "$HOME" "$3"
+  }
+  added=""
+  failed=""
+  for spec in "*/5 * * * *|run_campaign_agent|miq-agent" \
+              "*/10 * * * *|run_mailbox_engagement|miq-mailbox" \
+              "*/15 * * * *|run_follow_ups|miq-follow-ups"; do
+    schedule=${spec%%|*}; rest=${spec#*|}; job=${rest%%|*}; log=${rest#*|}
+    current_cron=$(crontab -l 2>/dev/null || true)
+    if printf '%s\n' "$current_cron" | grep -q "marketingiq.jobs.$job"; then
+      continue
+    fi
+    if printf '%s\n%s\n' "$current_cron" "$(job_line "$schedule" "$job" "$log")" | sed '/^$/d' | crontab - 2>/dev/null; then
+      added="$added $job"
+    else
+      failed="$failed $job"
+    fi
+  done
   installed=$(crontab -l 2>/dev/null | grep -o "marketingiq.jobs.run_[a-z_]*" | sed 's/marketingiq.jobs.//' | sort -u | tr '\n' ' ')
-  cron_note="$cron_note; jobs scheduled: ${installed:-none}"
+  cron_note="Jobs scheduled: ${installed:-none}"
+  [ -n "$added" ] && cron_note="$cron_note; newly added:$added"
+  [ -n "$failed" ] && cron_note="$cron_note; could not add:$failed (add in cPanel Cron Jobs)"
 else
-  cron_note="Campaign agent cron: crontab not available; add it in cPanel Cron Jobs"
+  cron_note="crontab not available; add the jobs in cPanel Cron Jobs"
+fi
+
+# Reply detection needs the mailbox login; report which settings exist (names only, never values).
+imap_missing=""
+for name in IMAP_HOST IMAP_USERNAME IMAP_PASSWORD; do
+  grep -Eq "^[[:space:]]*SetEnv[[:space:]]+$name[[:space:]]+[^[:space:]]" "$APP_ROOT/.htaccess" 2>/dev/null || imap_missing="$imap_missing $name"
+done
+if [ -z "$imap_missing" ]; then
+  imap_note="Reply detection settings: present"
+else
+  imap_note="Reply detection settings missing:$imap_missing (add in Setup Python App, then restart)"
 fi
 
 details=("Deployed ${TARGET:0:7} ($MODE)" "Database backup: $(basename "$DB_BACKUP")")
 [ -n "$PREVIOUS" ] && details+=("Previous commit: ${PREVIOUS:0:7}")
 [ -n "$SNAPSHOT" ] && details+=("App snapshot: $(basename "$SNAPSHOT")")
 [ "$REVISION_BEFORE" = "$REVISION_AFTER" ] || details+=("Migrated: $REVISION_BEFORE -> $REVISION_AFTER")
-details+=("$cron_note")
+details+=("$cron_note" "$imap_note")
 annotate notice "Deploy" "${details[@]}"
