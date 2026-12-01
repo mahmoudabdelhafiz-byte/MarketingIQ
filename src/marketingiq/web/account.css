@@ -33,7 +33,7 @@ p { margin: 0 0 14px; }
 
 form { display: grid; gap: 14px; margin-top: 18px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-label { display: grid; gap: 5px; font-size: .92rem; font-weight: 600; }
+label { display: grid; gap: 5px; align-content: start; font-size: .92rem; font-weight: 600; }
 .opt { color: var(--muted); font-weight: 400; }
 .hint { color: var(--muted); font-weight: 400; font-size: .84rem; }
 input, textarea, select { font: inherit; font-weight: 400; color: var(--ink); background: var(--paper); border: 1.5px solid var(--rule); border-radius: 8px; padding: 10px 12px; width: 100%; }
