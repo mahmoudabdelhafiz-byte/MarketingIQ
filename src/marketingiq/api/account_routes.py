@@ -1,7 +1,6 @@
 """Accounts: request access, verify email, reset password, invitations, team, plan, mailbox,
 and the platform owner's organization admin."""
 
-from __future__ import annotations
 
 import os
 from collections.abc import Callable
