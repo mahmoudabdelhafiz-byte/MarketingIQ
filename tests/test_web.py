@@ -78,3 +78,25 @@ def test_production_interface_has_content_security_policy(monkeypatch):
     assert "script-src 'self'" in policy
     assert "frame-ancestors 'none'" in policy
     assert client.get("/docs").status_code == 404
+
+
+def test_booking_page_and_public_booking_api(tmp_path):
+    client = _client(tmp_path)
+    page = client.get("/book/sara")
+    assert page.status_code == 200 and "/static/book.js" in page.text and "{{" not in page.text
+    script = client.get("/static/book.js").text
+    assert "innerHTML" not in script
+    assert client.get("/api/v1/public/booking/nobody").status_code == 404
+
+
+def test_calendar_callback_redirects_back_to_meetings(tmp_path):
+    client = _client(tmp_path)
+    denied = client.get(
+        "/api/v1/calendar/oauth/google/callback?error=access_denied", follow_redirects=False
+    )
+    assert denied.status_code == 303
+    assert denied.headers["location"] == "/app#/meetings/not-connected"
+    forged = client.get(
+        "/api/v1/calendar/oauth/google/callback?code=x&state=forged", follow_redirects=False
+    )
+    assert forged.headers["location"] == "/app#/meetings/calendar-link-expired"

@@ -8,6 +8,7 @@ value proposition and knowledge base, and only offers the proposed times and boo
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
@@ -492,6 +493,7 @@ class ReplyAssistantService:
         now: datetime | None = None,
         unsubscribe_links: UnsubscribeLinks | None = None,
         window: SendWindow | None = None,
+        meeting_times: Callable[[InboundReply], tuple[list[str], str | None]] | None = None,
     ) -> None:
         self.session = session
         self.tenant = tenant
@@ -500,6 +502,8 @@ class ReplyAssistantService:
         self.now = now or datetime.now(UTC)
         self.unsubscribe_links = unsubscribe_links
         self.window = window or SendWindow.from_env()
+        # Free times from the user's connected calendar and their personal booking link.
+        self.meeting_times = meeting_times
 
     # Reading ---------------------------------------------------------------------------------
 
@@ -587,6 +591,11 @@ class ReplyAssistantService:
         if draft is None or contact is None or product is None or company is None:
             raise NotFoundError("Reply details not found")
         slots = propose_slots(self.now, self.window)
+        booking_url = (product.booking_url or "").strip() or None
+        if self.meeting_times is not None:
+            calendar_slots, personal_link = self.meeting_times(item)
+            slots = calendar_slots or slots
+            booking_url = personal_link or booking_url
         item.suggested_slots = slots
         fallback = "TEMPLATE"
         if self.ai is not None and self.ai.configured:
@@ -600,7 +609,7 @@ class ReplyAssistantService:
                 product_name=product.name,
                 value_proposition=(product.value_proposition or "").strip(),
                 knowledge_base=(product.knowledge_base or "").strip()[:6000],
-                booking_url=(product.booking_url or "").strip() or None,
+                booking_url=booking_url,
                 proposed_times=tuple(slot_label(slot, item.language) for slot in slots),
                 original_subject=approval.subject if approval else "",
                 original_body=(approval.body if approval else "")[:3000],
@@ -640,7 +649,7 @@ class ReplyAssistantService:
             language=item.language,
             first_name=contact.first_name,
             slots=slots,
-            booking_url=(product.booking_url or "").strip() or None,
+            booking_url=booking_url,
         )
         item.suggestion_model = None
         item.updated_at = self.now
