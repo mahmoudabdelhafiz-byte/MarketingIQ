@@ -55,7 +55,13 @@ def register_outbound_routes(
     session_dependency: Callable[..., Session],
 ) -> None:
     if not hasattr(app.state, "outbound_sender_registry"):
-        app.state.outbound_sender_registry = OutboundSenderRegistry([SMTPEmailSender()])
+        from marketingiq.application.calendar_tokens import TokenCipher
+        from marketingiq.application.mailboxes import make_resolver
+
+        # Each organization sends through its own mailbox; see application.mailboxes.
+        app.state.outbound_sender_registry = OutboundSenderRegistry(
+            [SMTPEmailSender()], resolver=make_resolver(TokenCipher(app.state.auth_secret))
+        )
 
     def outbound_service(
         context: Annotated[TenantContext, Depends(tenant_dependency)],
@@ -185,11 +191,27 @@ def register_outbound_routes(
         from marketingiq.infrastructure.mailbox_engagement import IMAPMailboxReader
 
         require_permission(context, Permission.READ)
+        from marketingiq.application.mailboxes import mailbox_for
+        from marketingiq.domain.models import Organization
+
+        own = mailbox_for(db, context.organization_id)
+        if own is not None:
+            configured = bool(own.imap_host and own.imap_username and own.imap_password)
+            return {
+                "configured": configured,
+                "mailbox": own.imap_username if configured else None,
+                "own_mailbox": True,
+                "last_activity_at": own.last_checked_at,
+            }
+        organization = db.get(Organization, context.organization_id)
         reader = IMAPMailboxReader()
+        if organization is None or not organization.uses_platform_mailbox:
+            return {"configured": False, "mailbox": None, "own_mailbox": False}
         last = db.scalar(select(func.max(MailboxEngagementCheckpoint.updated_at)))
         return {
             "configured": reader.configured,
             "mailbox": reader.mailbox if reader.configured else None,
+            "own_mailbox": False,
             "last_activity_at": last,
         }
 

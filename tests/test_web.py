@@ -21,7 +21,7 @@ def test_root_serves_the_public_homepage(tmp_path):
     page = client.get("/")
     assert page.status_code == 200
     assert page.headers["content-type"].startswith("text/html")
-    assert "/static/home.js" in page.text and "MarketingIQ" in page.text
+    assert "/static/home.js" in page.text and "ReachFits" in page.text
     assert "{{" not in page.text
     assert 'href="/app"' in page.text
     home = client.get("/static/home.js").text
@@ -36,7 +36,7 @@ def test_brand_comes_from_settings(tmp_path, monkeypatch):
     client = _client(tmp_path)
 
     home = client.get("/").text
-    assert "Leadwise &lt;b&gt;" in home and "MarketingIQ" not in home
+    assert "Leadwise &lt;b&gt;" in home and "ReachFits" not in home
     assert "Acme Holding" in home
     assert "javascript:" not in home  # unsafe links fall back to the default
     app_page = client.get("/app").text

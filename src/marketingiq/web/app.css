@@ -1573,3 +1573,34 @@ body.public {
   padding: 0; border: 0; background: none; font-size: inherit; color: inherit;
   text-transform: none; letter-spacing: normal; font-weight: inherit; white-space: normal;
 }
+
+
+/* Account: sign-in links, plan usage meters */
+.login-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; margin: 6px 0 0; }
+.login-links a { color: inherit; text-underline-offset: 3px; }
+.meter-row { display: grid; gap: 6px; margin: 0 0 16px; }
+.meter-row .between { justify-content: space-between; }
+.meter { height: 8px; border-radius: 99px; background: rgba(14, 34, 64, .1); overflow: hidden; }
+.meter .fill { display: block; height: 100%; border-radius: 99px; background: #1f6f8b; }
+.meter.warn .fill { background: #f58220; }
+.meter .fill.w0 { width: 0%; }
+.meter .fill.w5 { width: 5%; }
+.meter .fill.w10 { width: 10%; }
+.meter .fill.w15 { width: 15%; }
+.meter .fill.w20 { width: 20%; }
+.meter .fill.w25 { width: 25%; }
+.meter .fill.w30 { width: 30%; }
+.meter .fill.w35 { width: 35%; }
+.meter .fill.w40 { width: 40%; }
+.meter .fill.w45 { width: 45%; }
+.meter .fill.w50 { width: 50%; }
+.meter .fill.w55 { width: 55%; }
+.meter .fill.w60 { width: 60%; }
+.meter .fill.w65 { width: 65%; }
+.meter .fill.w70 { width: 70%; }
+.meter .fill.w75 { width: 75%; }
+.meter .fill.w80 { width: 80%; }
+.meter .fill.w85 { width: 85%; }
+.meter .fill.w90 { width: 90%; }
+.meter .fill.w95 { width: 95%; }
+.meter .fill.w100 { width: 100%; }

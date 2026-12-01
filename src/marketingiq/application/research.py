@@ -7,6 +7,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from marketingiq.application.authorization import Permission, require_permission
+from marketingiq.application.plans import (
+    CREDITS,
+    PlanLimitProviderError,
+    within_allowance,
+)
 from marketingiq.application.tenant import TenantContext
 from marketingiq.domain.models import (
     CompanyFact,
@@ -164,6 +169,10 @@ class CompanyResearchService:
                 succeeded.append(key)
                 continue
             try:
+                if key != "PUBLIC_WEB" and not within_allowance(
+                    self.session, self.tenant.organization_id, CREDITS
+                ):
+                    raise PlanLimitProviderError("Monthly data allowance used up")
                 result = provider.enrich_company(domain)
                 self._store_result(run, relationship, result)
                 usage.success = True

@@ -30,6 +30,7 @@ from marketingiq.application.languages import (
 )
 from marketingiq.application.lead_scoring import LeadScoringService
 from marketingiq.application.local_calendar import calendar_note, local_date, next_outreach_day
+from marketingiq.application.plans import AI, ensure_allowance
 from marketingiq.application.prompt_runner import PromptRunError, PromptRunner
 from marketingiq.application.tenant import TenantContext
 from marketingiq.domain.models import AuditLog
@@ -431,6 +432,7 @@ class SequenceService:
             "calendar_note": note,
             "sender_name": sender_name(),
         }
+        ensure_allowance(self.session, self.tenant.organization_id, AI)
         result = self.runner.run(prompt, payload, max_tokens=700)
         body = str(result.data.get("body") or "").strip()
         if not body or len(body) > LIMITS.get(spec["channel"], 2000):

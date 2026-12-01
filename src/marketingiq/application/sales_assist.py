@@ -24,6 +24,7 @@ from marketingiq.application.languages import (
     resolve_language,
 )
 from marketingiq.application.lead_scoring import LeadScoringService
+from marketingiq.application.plans import AI, ensure_allowance
 from marketingiq.application.playbooks import playbook_for_product
 from marketingiq.application.prompt_runner import PromptRunError, PromptRunner
 from marketingiq.application.sequences import PLAYBOOK_AI_ACTION
@@ -64,7 +65,7 @@ class SalesAssistService:
                         known.append(
                             {
                                 "text": f"{criterion['name']}: {item.get('label')}",
-                                "source": item.get("url") or "MarketingIQ record",
+                                "source": item.get("url") or "ReachFits record",
                             }
                         )
         signals = [s for s in score["signals"] if not s.get("stale")]
@@ -189,7 +190,7 @@ class SalesAssistService:
             "",
             "## Notes",
             "",
-            "- Descriptions are taken from each product's own description in MarketingIQ.",
+            "- Descriptions are taken from each product's own description in ReachFits.",
             f"- Generated {self.now.date().isoformat()}; review before publishing at /llms.txt.",
         ]
         return "\n".join(lines) + "\n"
@@ -214,6 +215,7 @@ class SalesAssistService:
             raise ConflictError(f"AI_{error.code}") from None
 
     def _run(self, prompt_id: str, payload: dict, entity_id: str):
+        ensure_allowance(self.session, self.tenant.organization_id, AI)
         result = self.runner.run(load_prompt(prompt_id), payload, max_tokens=1400)
         self.session.add(
             AuditLog(

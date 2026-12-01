@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#061d3d" />
+  <meta name="robots" content="noindex" />
+  <meta name="app-name" content="{{ app_name }}" />
+  <title>{{ app_name }}</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/account.css" />
+  <script src="/static/account.js" defer></script>
+</head>
+<body>
+<main class="panel" id="panel" aria-live="polite">
+  <a class="brand" href="/"><img src="/static/favicon.svg" alt="" width="28" height="28" /><span>{{ app_name }}</span></a>
+  <div id="view"><p class="muted">Loading…</p></div>
+</main>
+<p class="foot" id="foot"></p>
+</body>
+</html>

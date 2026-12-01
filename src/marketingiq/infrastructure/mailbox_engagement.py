@@ -185,10 +185,13 @@ class MailboxEngagementIngestor:
         reader: MailboxReader,
         *,
         now: datetime | None = None,
+        organization_ids: set[str] | None = None,
     ) -> None:
         self.session = session
         self.reader = reader
         self.now = now or datetime.now(UTC)
+        # A mailbox only answers for the organizations that send from it.
+        self.organization_ids = organization_ids
 
     def run(self, limit: int = 100) -> MailboxIngestionResult:
         if limit < 1 or limit > 1000:
@@ -293,6 +296,12 @@ class MailboxEngagementIngestor:
                 original = self.session.get(OutboundSendAttempt, next(iter(original_ids)))
                 if original is not None and original.status == OutboundSendStatus.SENT:
                     unique = {original.id: original}
+        if self.organization_ids is not None:
+            unique = {
+                key: item
+                for key, item in unique.items()
+                if item.organization_id in self.organization_ids
+            }
         if len(unique) != 1:
             return None
         return next(iter(unique.values()))
