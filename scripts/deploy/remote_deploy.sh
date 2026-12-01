@@ -200,9 +200,10 @@ else
 fi
 
 # Reply detection needs the mailbox login; report which settings exist (names only, never values).
+settings=" $(cpanel_env_names) "
 imap_missing=""
 for name in IMAP_HOST IMAP_USERNAME IMAP_PASSWORD; do
-  grep -Eq "^[[:space:]]*SetEnv[[:space:]]+$name[[:space:]]+[^[:space:]]" "$APP_ROOT/.htaccess" 2>/dev/null || imap_missing="$imap_missing $name"
+  case "$settings" in *" $name "*) ;; *) imap_missing="$imap_missing $name" ;; esac
 done
 if [ -z "$imap_missing" ]; then
   imap_note="Reply detection settings: present"
@@ -210,9 +211,19 @@ else
   imap_note="Reply detection settings missing:$imap_missing (add in Setup Python App, then restart)"
 fi
 
+# Last result line of each job's log (job summaries only; no secrets are logged).
+job_report=""
+for log in miq-agent miq-mailbox miq-follow-ups; do
+  if [ -f "$HOME/logs/$log.log" ]; then
+    last=$(tail -n 1 "$HOME/logs/$log.log" 2>/dev/null | cut -c1-200)
+    job_report="$job_report $log: ${last:-empty};"
+  fi
+done
+[ -n "$job_report" ] || job_report=" no job logs yet;"
+
 details=("Deployed ${TARGET:0:7} ($MODE)" "Database backup: $(basename "$DB_BACKUP")")
 [ -n "$PREVIOUS" ] && details+=("Previous commit: ${PREVIOUS:0:7}")
 [ -n "$SNAPSHOT" ] && details+=("App snapshot: $(basename "$SNAPSHOT")")
 [ "$REVISION_BEFORE" = "$REVISION_AFTER" ] || details+=("Migrated: $REVISION_BEFORE -> $REVISION_AFTER")
-details+=("$cron_note" "$imap_note")
+details+=("$cron_note" "$imap_note" "Job logs:$job_report")
 annotate notice "Deploy" "${details[@]}"
