@@ -7,9 +7,13 @@ from fastapi import Depends, FastAPI
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from marketingiq.api.meeting_routes import build_planner, signed_links
+from marketingiq.application.calendar_tokens import TokenCipherError
+from marketingiq.application.errors import ApplicationError
 from marketingiq.application.replies import ReplyAssistantService
 from marketingiq.application.tenant import TenantContext
-from marketingiq.domain.replies import ReplyIntent, ReplyStatus
+from marketingiq.domain.meetings import CalendarConnectionStatus
+from marketingiq.domain.replies import InboundReply, ReplyIntent, ReplyStatus
 from marketingiq.infrastructure.reply_ai import build_reply_ai_provider
 
 
@@ -38,12 +42,34 @@ def register_reply_routes(
         db: Annotated[Session, Depends(session_dependency)],
     ) -> ReplyAssistantService:
         factory = getattr(app.state, "reply_ai_factory", build_reply_ai_provider)
+
+        def meeting_times(reply: InboundReply) -> tuple[list[str], str | None]:
+            # Real free times from the user's calendar and their booking link, when connected.
+            try:
+                planner = build_planner(app, db)
+                times = planner.suggestions(context.organization_id, context.actor_user_id)
+                settings = planner.settings(context.organization_id, context.actor_user_id)
+                connection = planner.connection(context.organization_id, context.actor_user_id)
+            except (ApplicationError, TokenCipherError):
+                return [], None
+            link = None
+            if (
+                settings is not None
+                and settings.enabled
+                and connection is not None
+                and connection.status == CalendarConnectionStatus.ACTIVE.value
+            ):
+                links = signed_links(app)
+                link = links.booking_url(settings.slug, links.booking_ref(reply.id))
+            return [slot.isoformat() for slot in times], link
+
         return ReplyAssistantService(
             db,
             context,
             app.state.outbound_sender_registry,
             ai=factory(),
             unsubscribe_links=getattr(app.state, "unsubscribe_links", None),
+            meeting_times=meeting_times,
         )
 
     Replies = Annotated[ReplyAssistantService, Depends(reply_service)]

@@ -111,6 +111,8 @@ def create_app(
         [PublicWebProvider(), HunterProvider(), ReoonVerifier(), ZeroBounceVerifier()]
     )
     base_url = public_base_url or os.environ.get(PUBLIC_URL_ENV, "").strip()
+    app.state.auth_secret = secret
+    app.state.public_base_url = base_url or None
     app.state.unsubscribe_links = UnsubscribeLinks(secret, base_url) if base_url else None
 
     if production:
@@ -610,6 +612,11 @@ def _register_web_routes(app: FastAPI, session_dependency) -> None:
     def web_app():
         """The signed-in application (single-page interface)."""
         return page("index.html")
+
+    @app.get("/book/{slug}", include_in_schema=False)
+    def booking_page(slug: str):
+        """Public meeting booking page (times come from /api/v1/public/booking/{slug})."""
+        return page("book.html")
 
     def recipient(token: str):
         links: UnsubscribeLinks | None = app.state.unsubscribe_links

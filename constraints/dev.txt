@@ -3,6 +3,7 @@
 hatchling==1.25.0
 a2wsgi==1.10.10
 alembic==1.13.3
+cryptography==44.0.0
 fastapi==0.115.0
 pwdlib==0.2.1
 pymysql==1.1.1

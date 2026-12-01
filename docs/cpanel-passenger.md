@@ -148,6 +148,31 @@ page is open.
 Each job only acts on rules that are due, so a 15-minute cron interval is safe; the jobs take a
 database lock so overlapping runs are skipped.
 
+## Meetings and calendars (Google and Microsoft 365)
+
+Each user connects their own calendar on the **Meetings** page. Free times come from it, and
+meetings booked on their booking page (`/book/<link>`) or scheduled from a reply are created in it
+with a Google Meet or Microsoft Teams link; the calendar sends the invitation and reminders.
+
+The platform needs one OAuth app per provider (set once, used by every customer):
+
+| Setting | Where to get it |
+|---|---|
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | Google Cloud Console → APIs & Services: enable the Google Calendar API, configure the OAuth consent screen (scopes `calendar.events`, `calendar.freebusy`, `openid`, `email`), create an OAuth client of type *Web application*. |
+| `MICROSOFT_OAUTH_CLIENT_ID`, `MICROSOFT_OAUTH_CLIENT_SECRET` | Microsoft Entra admin center → App registrations: new registration for *accounts in any organizational directory and personal Microsoft accounts*, add a *Web* platform, create a client secret, add delegated Graph permissions `Calendars.ReadWrite`, `User.Read`, `offline_access`. |
+| `MICROSOFT_OAUTH_TENANT` | Optional; default `common` (any account). Use your tenant ID to allow only your organization. |
+| `CALENDAR_TOKEN_KEY` | Optional Fernet key for encrypting calendar tokens; derived from `AUTH_SECRET` when not set. |
+
+Redirect URIs to register (the Meetings page shows them too):
+
+- Google: `<MARKETINGIQ_PUBLIC_URL>/api/v1/calendar/oauth/google/callback`
+- Microsoft: `<MARKETINGIQ_PUBLIC_URL>/api/v1/calendar/oauth/microsoft/callback`
+
+Google keeps an app in *Testing* status to listed test users and expires their access after
+7 days; publish the consent screen (*In production*) for lasting connections. Calendar scopes are
+"sensitive", so Google shows an "unverified app" notice until the app passes verification.
+Changing the domain means adding the new redirect URIs in both consoles.
+
 ## Verification
 
 After cPanel reports the application as started and the database schema is current, verify:
