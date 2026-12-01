@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from marketingiq.api.account_routes import register_account_routes
 from marketingiq.api.campaign_routes import register_campaign_routes
 from marketingiq.api.schemas import (
     Activation,
@@ -55,7 +56,7 @@ from marketingiq.application.unsubscribe import (
     record_opt_out,
 )
 from marketingiq.branding import load_brand, render_template
-from marketingiq.domain.models import OrganizationMembership, ReviewAction, User
+from marketingiq.domain.models import Organization, OrganizationMembership, ReviewAction, User
 from marketingiq.infrastructure.database import create_database_engine, create_session_factory
 from marketingiq.infrastructure.email_verifiers import ReoonVerifier, ZeroBounceVerifier
 from marketingiq.infrastructure.providers import HunterProvider, PublicWebProvider
@@ -177,6 +178,12 @@ def create_app(
         )
         if membership is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Organization not found")
+        organization = db.get(Organization, org_id)
+        if organization is None or not organization.is_active:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "ORGANIZATION_SUSPENDED")
+        if organization.status != "ACTIVE":
+            # Requested access and not approved yet, or suspended by the platform owner.
+            raise HTTPException(status.HTTP_403_FORBIDDEN, f"ORGANIZATION_{organization.status}")
         return TenantContext(org_id, user.id, membership.role)
 
     def service(
@@ -265,11 +272,15 @@ def create_app(
         return MeResponse(
             id=user.id,
             email=user.email,
+            full_name=user.full_name,
+            email_verified=user.email_verified_at is not None,
             is_super_admin=user.is_super_admin,
             memberships=[
                 MembershipResponse(
                     organization_id=item.organization_id,
                     organization_name=item.organization.name if item.organization else None,
+                    organization_status=item.organization.status if item.organization else None,
+                    plan=item.organization.plan if item.organization else None,
                     role=item.role,
                 )
                 for item in memberships
@@ -585,6 +596,7 @@ def create_app(
         return app.state.provider_registry.status()
 
     register_campaign_routes(app, prefix, tenant, session)
+    register_account_routes(app, prefix, tenant, session, current_user, secret)
     _register_web_routes(app, session)
     return app
 
@@ -612,6 +624,13 @@ def _register_web_routes(app: FastAPI, session_dependency) -> None:
     def web_app():
         """The signed-in application (single-page interface)."""
         return page("index.html")
+
+    def account_page():
+        """Request access, confirm email, reset password and join-a-team pages."""
+        return page("account.html")
+
+    for path in ("/signup", "/verify-email", "/forgot-password", "/reset-password", "/join"):
+        app.add_api_route(path, account_page, include_in_schema=False, methods=["GET"])
 
     @app.get("/book/{slug}", include_in_schema=False)
     def booking_page(slug: str):

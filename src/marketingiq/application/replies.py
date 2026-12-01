@@ -28,6 +28,7 @@ from marketingiq.application.pipeline import (
     SalesPipelineService,
     SalesPipelineSyncService,
 )
+from marketingiq.application.plans import AI, within_allowance
 from marketingiq.application.signatures import default_signature
 from marketingiq.application.tenant import TenantContext
 from marketingiq.application.unsubscribe import UnsubscribeLinks
@@ -598,7 +599,10 @@ class ReplyAssistantService:
             booking_url = personal_link or booking_url
         item.suggested_slots = slots
         fallback = "TEMPLATE"
-        if self.ai is not None and self.ai.configured:
+        within_plan = within_allowance(self.session, item.organization_id, AI, self.now)
+        if not within_plan:
+            fallback = "PLAN_LIMIT_AI"
+        if self.ai is not None and self.ai.configured and within_plan:
             from marketingiq.application.languages import language_name
 
             request = ReplyAIRequest(
@@ -683,7 +687,7 @@ class ReplyAssistantService:
             raise NotFoundError("Recipient not found")
         if self._suppressed(email.email):
             raise ConflictError("REPLY_RECIPIENT_SUPPRESSED")
-        sender = self.registry.get("SMTP")
+        sender = self.registry.for_organization(self.session, item.organization_id, "SMTP")
         if not sender.configured:
             raise ConflictError("REPLY_SMTP_NOT_CONFIGURED")
         attempt = self.session.get(OutboundSendAttempt, item.initial_attempt_id)

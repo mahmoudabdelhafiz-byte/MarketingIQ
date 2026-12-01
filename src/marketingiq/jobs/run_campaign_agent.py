@@ -23,6 +23,7 @@ from marketingiq.application.campaign_agent import (
     member_tenant,
     send_due,
 )
+from marketingiq.application.mailboxes import make_resolver
 from marketingiq.application.outbound import OutboundSenderRegistry
 from marketingiq.application.research import ProviderRegistry
 from marketingiq.application.unsubscribe import UnsubscribeLinks
@@ -43,7 +44,7 @@ def main() -> None:
     base_url = os.environ.get("MARKETINGIQ_PUBLIC_URL", "").strip()
     secret = os.environ.get("AUTH_SECRET", "")
     links = UnsubscribeLinks(secret, base_url) if base_url and secret else None
-    senders = OutboundSenderRegistry([SMTPEmailSender()])
+    senders = OutboundSenderRegistry([SMTPEmailSender()], resolver=make_resolver())
     deps = AgentDependencies(
         provider_registry=ProviderRegistry(
             [PublicWebProvider(), HunterProvider(), ReoonVerifier(), ZeroBounceVerifier()]

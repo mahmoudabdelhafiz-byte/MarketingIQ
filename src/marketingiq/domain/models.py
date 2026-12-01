@@ -20,6 +20,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
+from sqlalchemy import text as sa_text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -144,6 +145,20 @@ class Organization(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(200))
     slug: Mapped[str] = mapped_column(String(100), unique=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # SaaS account: PENDING (requested access) -> ACTIVE (approved) -> SUSPENDED.
+    status: Mapped[str] = mapped_column(String(16), default="ACTIVE", server_default="ACTIVE")
+    plan: Mapped[str] = mapped_column(String(24), default="UNLIMITED", server_default="UNLIMITED")
+    credit_limit: Mapped[int | None] = mapped_column(Integer)  # overrides the plan when set
+    ai_limit: Mapped[int | None] = mapped_column(Integer)
+    seat_limit: Mapped[int | None] = mapped_column(Integer)
+    # Only the operator's own organization may send through the server's mailbox settings.
+    uses_platform_mailbox: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=sa_text("1")
+    )
+    website: Mapped[str | None] = mapped_column(String(300))
+    country_code: Mapped[str | None] = mapped_column(String(2))
+    signup_note: Mapped[str | None] = mapped_column(String(1000))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class User(Base, TimestampMixin):
@@ -153,6 +168,8 @@ class User(Base, TimestampMixin):
     password_hash: Mapped[str] = mapped_column(String(255))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_super_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    full_name: Mapped[str | None] = mapped_column(String(160))
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class OrganizationMembership(Base, TimestampMixin):

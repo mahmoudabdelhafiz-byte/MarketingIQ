@@ -51,8 +51,33 @@ ALIGNED_ROLE_MATCHES = {
 
 
 class OutboundSenderRegistry:
-    def __init__(self, senders: list[EmailSender]) -> None:
+    """Email senders by key. With a resolver, each organization sends through its own mailbox
+    (see application.mailboxes); without one, every organization uses the given senders."""
+
+    def __init__(self, senders: list[EmailSender], resolver=None) -> None:
         self._senders = {sender.key.upper(): sender for sender in senders}
+        self.resolver = resolver
+
+    def for_organization(self, session, organization_id: str, key: str = "SMTP") -> EmailSender:
+        sender = self.get(key)
+        if self.resolver is None or key.upper() != "SMTP":
+            return sender
+        return self.resolver(session, organization_id, sender)
+
+    def status_for(self, session, organization_id: str) -> list[dict]:
+        if self.resolver is None:
+            return self.status()
+        rows = []
+        for key in sorted(self._senders):
+            sender = self.for_organization(session, organization_id, key)
+            rows.append(
+                {
+                    "provider_key": key,
+                    "configured": sender.configured,
+                    "status": "available" if sender.configured else "not_configured",
+                }
+            )
+        return rows
 
     def get(self, key: str) -> EmailSender:
         try:
@@ -138,7 +163,9 @@ class OutboundSendService:
         signature = resolve_signature(
             self.session, self.tenant.organization_id, self.tenant.actor_user_id, signature_id
         )
-        sender = self.registry.get(provider_key)
+        sender = self.registry.for_organization(
+            self.session, self.tenant.organization_id, provider_key
+        )
         attempt = OutboundSendAttempt(
             organization_id=self.tenant.organization_id,
             organization_company_id=relationship.id,
@@ -269,7 +296,7 @@ class OutboundSendService:
 
     def provider_status(self) -> list[dict]:
         require_permission(self.tenant, Permission.READ)
-        return self.registry.status()
+        return self.registry.status_for(self.session, self.tenant.organization_id)
 
     def _relationship(self, relationship_id: str) -> OrganizationCompany:
         item = self.session.scalar(

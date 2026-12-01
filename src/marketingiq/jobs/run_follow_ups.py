@@ -6,6 +6,7 @@ import json
 import os
 
 from marketingiq.application.follow_ups import FollowUpExecutor
+from marketingiq.application.mailboxes import make_resolver
 from marketingiq.application.outbound import OutboundSenderRegistry
 from marketingiq.application.unsubscribe import UnsubscribeLinks
 from marketingiq.infrastructure.database import create_database_engine, create_session_factory
@@ -35,7 +36,7 @@ def main() -> None:
             try:
                 result = FollowUpExecutor(
                     session,
-                    OutboundSenderRegistry([SMTPEmailSender()]),
+                    OutboundSenderRegistry([SMTPEmailSender()], resolver=make_resolver()),
                     unsubscribe_links=links,
                 ).run_due(limit=limit)
                 session.commit()

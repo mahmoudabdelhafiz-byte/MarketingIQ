@@ -139,6 +139,7 @@ REVISION_AFTER=$(db_revision)
 
 step "Verifying schema"
 python -m marketingiq.jobs.verify_database_schema >/dev/null
+owner_note="Platform owner: $(python -m marketingiq.jobs.ensure_platform_owner 2>/dev/null || echo unknown)"
 
 trap - ERR
 step "Restarting Passenger"
@@ -235,5 +236,5 @@ details=("Deployed ${TARGET:0:7} ($MODE)" "Database backup: $(basename "$DB_BACK
 [ -n "$PREVIOUS" ] && details+=("Previous commit: ${PREVIOUS:0:7}")
 [ -n "$SNAPSHOT" ] && details+=("App snapshot: $(basename "$SNAPSHOT")")
 [ "$REVISION_BEFORE" = "$REVISION_AFTER" ] || details+=("Migrated: $REVISION_BEFORE -> $REVISION_AFTER")
-details+=("$cron_note" "$imap_note" "$calendar_note" "Job logs:$job_report")
+details+=("$cron_note" "$imap_note" "$calendar_note" "$owner_note" "Job logs:$job_report")
 annotate notice "Deploy" "${details[@]}"
