@@ -4,6 +4,7 @@ import json
 import os
 
 from marketingiq.application.automation_policies import ScheduledAutomationExecutor
+from marketingiq.application.data_keys import make_data_resolver
 from marketingiq.application.research import ProviderRegistry
 from marketingiq.infrastructure.database import create_database_engine, create_session_factory
 from marketingiq.infrastructure.email_verifiers import ReoonVerifier, ZeroBounceVerifier
@@ -20,7 +21,8 @@ def main() -> None:
 
     engine = create_database_engine()
     registry = ProviderRegistry(
-        [PublicWebProvider(), HunterProvider(), ReoonVerifier(), ZeroBounceVerifier()]
+        [PublicWebProvider(), HunterProvider(), ReoonVerifier(), ZeroBounceVerifier()],
+        resolver=make_data_resolver(),
     )
     with mysql_job_lock(engine, "automation-policies") as acquired:
         if not acquired:

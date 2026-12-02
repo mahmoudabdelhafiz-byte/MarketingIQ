@@ -39,9 +39,11 @@ from marketingiq.api.schemas import (
     VerifyEmailRequest,
 )
 from marketingiq.application.auth import authenticate, create_access_token, decode_access_token
+from marketingiq.application.calendar_tokens import TokenCipher
 from marketingiq.application.catalog import CatalogService
 from marketingiq.application.companies import CompanyService, EvidenceInput, FactInput, ImportReport
 from marketingiq.application.contacts import ContactDiscoveryService
+from marketingiq.application.data_keys import make_data_resolver
 from marketingiq.application.errors import AuthorizationError, ConflictError, NotFoundError
 from marketingiq.application.fit import FitAssessmentService
 from marketingiq.application.fit_freshness import FitAssessmentFreshnessService
@@ -109,7 +111,8 @@ def create_app(
     )
     app.state.environment = environment
     app.state.provider_registry = ProviderRegistry(
-        [PublicWebProvider(), HunterProvider(), ReoonVerifier(), ZeroBounceVerifier()]
+        [PublicWebProvider(), HunterProvider(), ReoonVerifier(), ZeroBounceVerifier()],
+        resolver=make_data_resolver(TokenCipher(secret)),
     )
     base_url = public_base_url or os.environ.get(PUBLIC_URL_ENV, "").strip()
     app.state.auth_secret = secret
@@ -593,9 +596,13 @@ def create_app(
     @app.get(prefix + "/providers/status")
     def provider_status(
         context: TenantContext = Depends(tenant),
+        db: Session = Depends(session),
     ):
         # Resolving tenant first intentionally protects even configuration metadata.
-        return app.state.provider_registry.status()
+        # Each organization sees its own data access (its keys, or the platform's).
+        registry = app.state.provider_registry
+        resolve = getattr(registry, "for_organization", None)
+        return (resolve(db, context.organization_id) if resolve else registry).status()
 
     register_campaign_routes(app, prefix, tenant, session)
     register_account_routes(app, prefix, tenant, session, current_user, secret)

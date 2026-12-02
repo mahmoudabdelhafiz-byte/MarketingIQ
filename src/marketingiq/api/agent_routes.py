@@ -27,7 +27,8 @@ class StartRequest(BaseModel):
     product_id: str | None = Field(default=None, max_length=36)
     count: int | None = Field(default=None, ge=1, le=10)
     countries: list[str] | None = Field(default=None, max_length=6)
-    credit_budget: int = Field(default=20, ge=0, le=100)
+    # Omitted: 13 credits per company asked for (a full people search each), up to 1000.
+    credit_budget: int | None = Field(default=None, ge=0, le=1000)
 
 
 class ApproveRequest(BaseModel):

@@ -1619,3 +1619,8 @@ body.public {
 .media-choice .media-thumb { width: 64px; height: 40px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 640px) { .media-row { grid-template-columns: 72px 1fr; } .media-row .media-thumb { width: 72px; height: 46px; } }
+
+/* Mailboxes and data keys */
+.key-list { display: grid; gap: 10px; }
+.key-row { padding: 10px 0; border-top: 1px solid rgba(14, 34, 64, .08); gap: 12px; flex-wrap: wrap; }
+.row.between { justify-content: space-between; }

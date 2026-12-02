@@ -298,7 +298,10 @@ class DecisionMakerService:
         email_signals=None,
         now: datetime | None = None,
     ) -> None:
-        self.session, self.tenant, self.registry = session, tenant, registry
+        from marketingiq.application.research import registry_for
+
+        self.session, self.tenant = session, tenant
+        self.registry = registry_for(registry, session, tenant.organization_id)
         # Callable(domain) -> "GOOGLE" | "MICROSOFT" | "OTHER" | None; built on first need.
         self._mail_host = mail_host
         # Free checks without an API key (GravatarLookup); None switches them off.

@@ -70,8 +70,8 @@
   Object.assign(FRIENDLY_ERRORS, {
     PLAYBOOK_NOT_FOUND: "No playbook matches this product yet (playbooks exist for CardIQ, TechSelectAI, Unifyri, AttendanceIQ, ManpowerIQ, CCTVIQ, Yardsyncs, PortSyncs and Terminal Intelligence).",
     AGENT_PRODUCT_REQUIRED: "Pick the product, or name it in the instruction (for example \"for CardIQ\").",
-    AGENT_COUNT_OUT_OF_RANGE: "Ask for between 1 and 10 companies per run.",
-    AGENT_BUDGET_OUT_OF_RANGE: "The credit budget must be between 0 and 100.",
+    AGENT_COUNT_OUT_OF_RANGE: "Ask for between 1 and 50 companies per run.",
+    AGENT_BUDGET_OUT_OF_RANGE: "The credit budget must be between 0 and 1000.",
     AGENT_LAWFUL_BASIS_REQUIRED: "This person is in Saudi Arabia or Egypt: choose the lawful basis and say how it was obtained before approving.",
     MEDIA_IMAGE_TOO_LARGE: "Images can be up to 1.5 MB. Try a smaller or compressed version.",
     MEDIA_IMAGE_INVALID: "Use a PNG, JPEG, GIF or WebP image.",
@@ -82,7 +82,13 @@
     PLAN_LIMIT_CREDITS: "This month's data credits are used up. Lookups resume next month, or ask us to change your plan.",
     PLAN_LIMIT_AI: "This month's AI allowance is used up. Drafts use templates until next month, or ask us to change your plan.",
     PLAN_LIMIT_SEATS: "Your plan has no free seats. Remove someone or ask us to change your plan.",
-    MAILBOX_NOT_SET_UP: "Add your mailbox first (Account → Mailbox).",
+    MAILBOX_LIMIT_REACHED: "You can add up to 20 mailboxes.",
+    DAILY_SENDING_LIMIT_REACHED: "All your mailboxes have reached today's limit. It will go out on the next working day, or add another mailbox.",
+    MAILBOXES_PAUSED: "All your mailboxes are paused. Resume one on the Mailboxes page.",
+    DATA_KEY_INVALID: "That doesn't look like an API key.",
+    DATA_KEY_REJECTED: "Hunter didn't accept this key. Copy it again from your Hunter account.",
+    DATA_PROVIDER_INVALID: "Unknown provider.",
+    MAILBOX_NOT_SET_UP: "Add a mailbox first (Account → Mailboxes and data).",
     MAILBOX_FROM_INVALID: "Enter a valid From email address.",
     MAILBOX_HOST_INVALID: "Enter the server name, for example smtp.your-provider.com.",
     MAILBOX_PORT_INVALID: "Enter a port between 1 and 65535.",
@@ -93,7 +99,7 @@
     TEAM_LAST_ADMIN: "Keep at least one admin in the organization.",
     TEAM_CANNOT_REMOVE_SELF: "You can't remove yourself. Ask another admin.",
     ORGANIZATION_IS_YOURS: "That's your own organization; it can't be paused from here.",
-    OUTBOUND_PROVIDER_NOT_CONFIGURED: "Add your mailbox first (Account → Mailbox) before sending.",
+    OUTBOUND_PROVIDER_NOT_CONFIGURED: "Add a mailbox first (Account → Mailboxes and data) before sending.",
     CALENDAR_NOT_CONNECTED: "Connect your Google or Microsoft 365 calendar first (Meetings page).",
     CALENDAR_RECONNECT_NEEDED: "Calendar access has expired. Reconnect your calendar on the Meetings page.",
     CALENDAR_UNAVAILABLE: "Your calendar didn't answer. Try again in a minute.",
@@ -727,7 +733,7 @@
           link("#/costs", "Costs", "costs"),
           group("Account"),
           link("#/team", "Team and plan", "team"),
-          link("#/mailbox", "Mailbox", "mailbox"),
+          link("#/mailbox", "Mailboxes and data", "mailbox"),
           state.me.is_super_admin ? link("#/admin", "Organizations", "admin") : null,
         ),
         h("div", { class: "spacer" }),
@@ -3454,81 +3460,147 @@
     );
   }
 
-  async function viewMailbox() {
-    const data = await get("/mailbox");
-    const box = data.mailbox || {};
-    const admin = currentMembership()?.role === "ORGANIZATION_ADMIN";
+  function mailboxForm(box, onDone) {
     const v = (x) => (x == null ? "" : String(x));
-    const fromName = input({ value: v(box.from_name), maxlength: 120, placeholder: "Your company or your name" });
-    const fromEmail = input({ type: "email", value: v(box.from_email), maxlength: 320, required: true, placeholder: "sales@your-company.com" });
-    const smtpHost = input({ value: v(box.smtp_host), maxlength: 255, required: true, placeholder: "smtp.your-provider.com" });
-    const smtpPort = input({ type: "number", value: v(box.smtp_port || 587), min: 1, max: 65535 });
+    const b = box || {};
+    const fromName = input({ value: v(b.from_name), maxlength: 120, placeholder: "Your company or your name" });
+    const fromEmail = input({ type: "email", value: v(b.from_email), maxlength: 320, required: true, placeholder: "sales@your-company.com" });
+    const smtpHost = input({ value: v(b.smtp_host), maxlength: 255, required: true, placeholder: "smtp.your-provider.com" });
+    const smtpPort = input({ type: "number", value: v(b.smtp_port || 587), min: 1, max: 65535 });
     const security = (value) => select([{ value: "STARTTLS", label: "STARTTLS (usually 587 / 143)" }, { value: "SSL", label: "SSL/TLS (usually 465 / 993)" }], { value });
-    const smtpSecurity = security(box.smtp_security || "STARTTLS");
-    const smtpUser = input({ value: v(box.smtp_username), maxlength: 320, placeholder: "Usually the email address" });
-    const smtpPass = input({ type: "password", maxlength: 500, autocomplete: "new-password", placeholder: data.mailbox ? "Saved. Leave empty to keep it" : "" });
-    const imapHost = input({ value: v(box.imap_host), maxlength: 255, placeholder: "imap.your-provider.com" });
-    const imapPort = input({ type: "number", value: v(box.imap_port || 993), min: 1, max: 65535 });
-    const imapSecurity = security(box.imap_security || "SSL");
-    const imapUser = input({ value: v(box.imap_username), maxlength: 320, placeholder: "Leave empty to use the sending login" });
+    const smtpSecurity = security(b.smtp_security || "STARTTLS");
+    const smtpUser = input({ value: v(b.smtp_username), maxlength: 320, placeholder: "Usually the email address" });
+    const smtpPass = input({ type: "password", maxlength: 500, autocomplete: "new-password", placeholder: box ? "Saved. Leave empty to keep it" : "" });
+    const imapHost = input({ value: v(b.imap_host), maxlength: 255, placeholder: "imap.your-provider.com" });
+    const imapPort = input({ type: "number", value: v(b.imap_port || 993), min: 1, max: 65535 });
+    const imapSecurity = security(b.imap_security || "SSL");
+    const imapUser = input({ value: v(b.imap_username), maxlength: 320, placeholder: "Leave empty to use the sending login" });
     const imapPass = input({ type: "password", maxlength: 500, autocomplete: "new-password", placeholder: "Leave empty to use the sending password" });
-    const folder = input({ value: v(box.imap_folder || "INBOX"), maxlength: 120 });
-    const form = h("form", { class: "card" },
-      h("h2", null, "Sending"),
+    const folder = input({ value: v(b.imap_folder || "INBOX"), maxlength: 120 });
+    const limit = input({ type: "number", min: 1, max: 200, value: v(b.daily_limit || 40) });
+    const established = h("input", { type: "checkbox" });
+    modal(box ? `Edit ${box.from_email}` : "Add a sending mailbox", [
       h("div", { class: "form-grid" }, field("From name", fromName), field("From email", fromEmail)),
       h("div", { class: "form-grid" }, field("SMTP server", smtpHost), field("Port", smtpPort)),
       h("div", { class: "form-grid" }, field("Security", smtpSecurity), field("Login", smtpUser)),
       field("Password", smtpPass, "For Google Workspace or Microsoft 365, use an app password."),
-      h("h2", null, "Reading replies"),
-      h("p", { class: "muted small" }, "Optional but recommended: replies and bounces are found automatically, and follow-ups stop when someone answers."),
+      h("div", { class: "form-grid" },
+        field("Emails per day", limit, "30–50 is safe for cold email from one address."),
+        box ? h("span") : h("label", { class: "check" }, established, " This address already sends email every day (skip the warm-up)")),
+      h("h3", null, "Reading replies"),
+      h("p", { class: "muted small" }, "Recommended: replies and bounces are found automatically, and follow-ups stop when someone answers."),
       h("div", { class: "form-grid" }, field("IMAP server", imapHost), field("Port", imapPort)),
       h("div", { class: "form-grid" }, field("Security", imapSecurity), field("Folder", folder)),
       h("div", { class: "form-grid" }, field("Login", imapUser), field("Password", imapPass)),
-    );
-    const save = h("button", { class: "btn primary", type: "submit", disabled: !admin }, data.mailbox ? "Save changes" : "Save mailbox");
-    form.append(h("div", { class: "row" }, save));
-    form.onsubmit = (e) => {
-      e.preventDefault();
-      run(save, async () => {
-        await put("/mailbox", {
+    ], {
+      submitLabel: box ? "Save changes" : "Add mailbox",
+      onSubmit: async () => {
+        const body = {
           from_name: fromName.value.trim() || null, from_email: fromEmail.value.trim(),
           smtp_host: smtpHost.value.trim(), smtp_port: Number(smtpPort.value), smtp_security: smtpSecurity.value,
           smtp_username: smtpUser.value.trim() || null, smtp_password: smtpPass.value || null,
           imap_host: imapHost.value.trim() || null, imap_port: imapHost.value.trim() ? Number(imapPort.value) : null,
           imap_security: imapHost.value.trim() ? imapSecurity.value : null,
           imap_username: imapUser.value.trim() || null, imap_password: imapPass.value || null,
-          imap_folder: folder.value.trim() || null,
-        });
-        render();
-      }, "Mailbox saved. Send a test to check it.");
-    };
-    const testBtn = h("button", { class: "btn", disabled: !admin || !data.mailbox }, "Send a test email");
-    testBtn.onclick = () => run(testBtn, async () => {
-      const r = await post("/mailbox/test", {});
-      const words = { OK: "works", LOGIN_FAILED: "login failed (check the login and password)", SERVER_UNREACHABLE: "server not reachable (check server, port and security)", REJECTED: "message rejected", NOT_CONFIGURED: "not set up", FOLDER_NOT_FOUND: "folder not found", PASSWORD_UNREADABLE: "password must be entered again" };
-      toast(`Sending: ${words[r.sending] || r.sending}${r.reading ? ` · Reading replies: ${words[r.reading] || r.reading}` : ""}`, r.sending !== "OK" || (r.reading && r.reading !== "OK"));
-      render();
+          imap_folder: folder.value.trim() || null, daily_limit: Number(limit.value) || 40,
+          established: established.checked,
+        };
+        if (box) await put(`/mailboxes/${box.id}`, body);
+        else await post("/mailboxes", body);
+        toast(box ? "Mailbox saved" : "Mailbox added. Send a test to check it.");
+        onDone();
+      },
     });
-    const status = data.mailbox
-      ? data.mailbox.verified_at
-        ? badge("CONNECTED", "Tested and working")
-        : data.mailbox.last_error ? badge("FAILED", "Test failed") : badge("NOT_CONFIGURED", "Not tested yet")
-      : badge("NOT_CONFIGURED", "Not set up");
+  }
+
+  const TEST_WORDS = { OK: "works", LOGIN_FAILED: "login failed (check the login and password)", SERVER_UNREACHABLE: "server not reachable (check server, port and security)", REJECTED: "message rejected", NOT_CONFIGURED: "not set up", FOLDER_NOT_FOUND: "folder not found", PASSWORD_UNREADABLE: "password must be entered again" };
+
+  function dataKeysCard(keys, admin) {
+    if (keys.uses_platform_data) {
+      return h("div", { class: "card" },
+        h("div", { class: "card-head" }, h("h2", null, "Company and email data"), badge("CONNECTED", `Included with ${BRAND.name}`)),
+        h("p", { class: "muted" }, "Company facts, people search and email checks use the platform's data access, within your plan's monthly credits."));
+    }
+    const rows = keys.keys.map((k) => {
+      const add = h("button", { class: "btn small", disabled: !admin }, k.configured ? "Replace" : "Add key");
+      add.onclick = () => {
+        const value = input({ type: "password", required: true, maxlength: 500, autocomplete: "off" });
+        modal(`${k.label} API key`, [
+          field("API key", value, k.provider === "HUNTER" ? "Hunter → API in your Hunter account. It is checked before saving." : `From your ${k.label} account dashboard.`),
+        ], {
+          submitLabel: "Save key",
+          onSubmit: async () => {
+            await put(`/data-keys/${k.provider}`, { api_key: value.value.trim() });
+            toast(`${k.label} connected`);
+            render();
+          },
+        });
+      };
+      const remove = h("button", { class: "btn small danger", disabled: !admin }, "Remove");
+      remove.onclick = () => run(remove, async () => {
+        if (!confirm(`Remove the ${k.label} key? Lookups with ${k.label} stop.`)) return;
+        await api("DELETE", orgPath(`/data-keys/${k.provider}`));
+        render();
+      }, "Key removed");
+      return h("div", { class: "row between key-row" },
+        h("div", null, h("strong", null, k.label), h("div", { class: "muted small" },
+          k.provider === "HUNTER" ? "Company facts, people search, email finder" : "Email checks (cheaper than Hunter's)"),
+          k.last_error ? h("div", { class: "small error-text" }, k.last_error) : null),
+        h("div", { class: "row" }, k.configured ? badge("CONNECTED", `…${k.last_four}`) : badge("NOT_CONFIGURED", "Not connected"), add, k.configured ? remove : null));
+    });
+    return h("div", { class: "card" },
+      h("h2", null, "Company and email data"),
+      h("p", { class: "muted small" }, "Connect your own accounts; each provider bills you directly. Without a Hunter key the agent uses only free sources (company websites and team pages), so fewer contacts are found."),
+      h("div", { class: "key-list" }, rows));
+  }
+
+  async function viewMailbox() {
+    const [data, keys] = await Promise.all([get("/mailbox"), get("/data-keys")]);
+    const admin = currentMembership()?.role === "ORGANIZATION_ADMIN";
+    const boxes = data.mailboxes || [];
+    const addBtn = h("button", { class: "btn primary", disabled: !admin }, "Add mailbox");
+    addBtn.onclick = () => mailboxForm(null, () => render());
+    const actions = (b) => {
+      const test = h("button", { class: "btn small", disabled: !admin }, "Test");
+      test.onclick = () => run(test, async () => {
+        const r = await post(`/mailboxes/${b.id}/test`, {});
+        toast(`Sending: ${TEST_WORDS[r.sending] || r.sending}${r.reading ? ` · Reading replies: ${TEST_WORDS[r.reading] || r.reading}` : ""}`, r.sending !== "OK" || (r.reading && r.reading !== "OK"));
+        render();
+      });
+      const edit = h("button", { class: "btn small", disabled: !admin }, "Edit");
+      edit.onclick = () => mailboxForm(b, () => render());
+      const toggle = h("button", { class: "btn small", disabled: !admin }, b.active ? "Pause" : "Resume");
+      toggle.onclick = () => run(toggle, async () => { await post(`/mailboxes/${b.id}/${b.active ? "pause" : "resume"}`, {}); render(); }, b.active ? "Paused" : "Resumed");
+      const remove = h("button", { class: "btn small danger", disabled: !admin }, "Remove");
+      remove.onclick = () => run(remove, async () => {
+        if (!confirm(`Remove ${b.from_email}? Follow-ups to people emailed from it will go out from another mailbox.`)) return;
+        await api("DELETE", orgPath(`/mailboxes/${b.id}`));
+        render();
+      }, "Mailbox removed");
+      return h("div", { class: "row" }, test, edit, toggle, remove);
+    };
+    const status = (b) => !b.active
+      ? h("div", null, badge("FAILED", "Paused"), b.paused_reason ? h("div", { class: "small muted" }, b.paused_reason) : null)
+      : b.verified_at ? badge("CONNECTED", "Working") : b.last_error ? h("div", null, badge("FAILED", "Test failed"), h("div", { class: "small muted" }, b.last_error)) : badge("NOT_CONFIGURED", "Not tested yet");
+    const summary = boxes.length
+      ? `Today: ${data.sent_today} of ${data.today_capacity} emails sent across ${boxes.filter((b) => b.active).length} active mailbox${boxes.filter((b) => b.active).length === 1 ? "" : "es"}. When all are full, scheduled emails wait for the next working day.`
+      : data.uses_platform_mailbox
+        ? "This organization sends through the server's mailbox. Add mailboxes to send from your own addresses and share the volume between them."
+        : "Add at least one mailbox before sending. Nothing is sent until one is set up.";
     return h("div", null,
-      pageHead("Mailbox", "The email account your emails are sent from and replies are read from. Prospects see this address.", [testBtn]),
+      pageHead("Mailboxes and data", "The addresses your emails go out from, and the data sources used to find people.", [addBtn]),
       h("div", { class: "card" },
-        h("div", { class: "card-head" }, h("h2", null, data.mailbox ? data.mailbox.from_email : "No mailbox yet"), status),
-        data.mailbox?.last_error ? h("p", { class: "error-text" }, data.mailbox.last_error) : null,
-        !data.mailbox && data.uses_platform_mailbox ? h("p", { class: "muted" }, "This organization currently sends through the server's mailbox settings. Add a mailbox here to send from your own address instead.") : null,
-        !data.mailbox && !data.uses_platform_mailbox ? h("p", null, "Add your mailbox before sending. Nothing is sent until it's set up.") : null,
-        !admin ? h("p", { class: "muted small" }, "Only organization admins can change the mailbox.") : null,
-        data.mailbox && admin ? (() => {
-          const b = h("button", { class: "btn small danger" }, "Remove mailbox");
-          b.onclick = () => run(b, async () => { if (!confirm("Remove this mailbox? Sending stops until a mailbox is added again.")) return; await api("DELETE", orgPath("/mailbox")); render(); }, "Mailbox removed");
-          return b;
-        })() : null,
+        h("p", null, summary),
+        boxes.length ? table([
+          { label: "Mailbox", render: (b) => h("div", null, h("strong", null, b.from_email), h("div", { class: "muted small" }, [b.from_name, b.reply_detection ? "reads replies" : "replies not read"].filter(Boolean).join(" · "))) },
+          { label: "Per day", render: (b) => h("div", null, `${b.sent_today ?? 0} / ${b.today_limit}`, b.warming_up ? h("div", { class: "muted small" }, `Warming up to ${b.daily_limit}`) : null) },
+          { label: "Status", render: status },
+          { label: "", render: actions },
+        ], boxes) : null,
+        h("p", { class: "muted small" }, "New addresses start at 10 emails a day and add 5 a day until they reach their limit. A mailbox pauses itself if 8% or more of its recent emails bounce. Follow-ups always go out from the mailbox that sent the first email."),
+        !admin ? h("p", { class: "muted small" }, "Only organization admins can change mailboxes and data keys.") : null,
       ),
-      form,
+      dataKeysCard(keys, admin),
     );
   }
 
@@ -3551,16 +3623,18 @@
       const ai = num(o.ai_limit);
       const seats = num(o.seat_limit);
       const platform = h("input", { type: "checkbox", checked: o.uses_platform_mailbox });
+      const platformData = h("input", { type: "checkbox", checked: o.uses_platform_data });
       modal(`Plan: ${o.name}`, [
         field("Plan", plan),
         h("div", { class: "form-grid" }, field("Data credits / month", credits), field("AI actions / month", ai)),
         field("Seats", seats, "Leave a limit empty to use the plan's."),
         h("label", { class: "check" }, platform, " May send through the server's mailbox (only your own organizations)"),
+        h("label", { class: "check" }, platformData, " Uses your Hunter/Reoon/ZeroBounce access within its plan (only with the providers' written permission)"),
       ], {
         submitLabel: "Save plan",
         onSubmit: async () => {
           const n = (x) => (x.value === "" ? null : Number(x.value));
-          await api("PUT", `/api/v1/admin/organizations/${o.id}/plan`, { plan: plan.value, credit_limit: n(credits), ai_limit: n(ai), seat_limit: n(seats), uses_platform_mailbox: platform.checked });
+          await api("PUT", `/api/v1/admin/organizations/${o.id}/plan`, { plan: plan.value, credit_limit: n(credits), ai_limit: n(ai), seat_limit: n(seats), uses_platform_mailbox: platform.checked, uses_platform_data: platformData.checked });
           toast("Plan saved");
           render();
         },
@@ -4477,8 +4551,8 @@
     const active = productList.filter((p) => p.status === "ACTIVE");
     const instruction = h("textarea", { rows: 2, maxlength: 300, placeholder: "Contact 5 companies for CardIQ Identity in Saudi Arabia" });
     const productPick = select([{ value: "", label: "From the instruction" }, ...active.map((p) => ({ value: p.id, label: p.name }))]);
-    const count = input({ type: "number", min: 1, max: 10, placeholder: "From the instruction (default 5)" });
-    const budget = input({ type: "number", min: 0, max: 100, value: 20 });
+    const count = input({ type: "number", min: 1, max: 50, placeholder: "From the instruction (default 5)" });
+    const budget = input({ type: "number", min: 0, max: 1000, placeholder: "Automatic: 13 per company" });
     const understood = h("p", { class: "muted small" });
     let timer = null;
     instruction.oninput = () => {
@@ -4493,7 +4567,8 @@
     const startBtn = h("button", { class: "btn primary" }, "Start");
     startBtn.onclick = () => run(startBtn, async () => {
       if (!instruction.value.trim()) throw new Error("Write what the agent should do.");
-      const body = { instruction: instruction.value.trim(), credit_budget: Number(budget.value || 0) };
+      const body = { instruction: instruction.value.trim() };
+      if (budget.value !== "") body.credit_budget = Number(budget.value);
       if (productPick.value) body.product_id = productPick.value;
       if (count.value) body.count = Number(count.value);
       const created = await post("/agent/runs", body);

@@ -94,6 +94,8 @@ def within_allowance(
     organization = session.get(Organization, organization_id)
     if organization is None:
         return False
+    if meter == CREDITS and not organization.uses_platform_data:
+        return True  # lookups run on the organization's own keys; the provider bills them
     limit = limits_for(organization)[meter]
     if limit is None:
         return True

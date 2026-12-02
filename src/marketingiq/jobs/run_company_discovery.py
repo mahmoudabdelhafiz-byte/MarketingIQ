@@ -1,6 +1,6 @@
 """Cron entry point: run due company discovery rules across tenants.
 
-    python -m marketingiq.jobs.run_company_discovery
+python -m marketingiq.jobs.run_company_discovery
 """
 
 from __future__ import annotations
@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 
+from marketingiq.application.data_keys import make_data_resolver
 from marketingiq.application.discovery import CompanyDiscoveryExecutor
 from marketingiq.application.research import ProviderRegistry
 from marketingiq.infrastructure.ai_discovery import KEY as AI_SOURCE_KEY
@@ -28,7 +29,8 @@ def main() -> None:
 
     engine = create_database_engine()
     registry = ProviderRegistry(
-        [PublicWebProvider(), HunterProvider(), ReoonVerifier(), ZeroBounceVerifier()]
+        [PublicWebProvider(), HunterProvider(), ReoonVerifier(), ZeroBounceVerifier()],
+        resolver=make_data_resolver(),
     )
     with mysql_job_lock(engine, "company-discovery") as acquired:
         if not acquired:

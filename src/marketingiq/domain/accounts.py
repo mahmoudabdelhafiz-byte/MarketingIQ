@@ -1,11 +1,20 @@
-"""SaaS accounts: team invitations and each organization's own mailbox."""
+"""SaaS accounts: team invitations, each organization's own mailboxes and data keys."""
 
 from __future__ import annotations
 
 import enum
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from marketingiq.domain.models import Base, TimestampMixin, new_id
@@ -49,9 +58,7 @@ class OrganizationMailbox(Base, TimestampMixin):
     """The mailbox an organization sends from and receives replies in. Passwords are encrypted."""
 
     __tablename__ = "organization_mailboxes"
-    __table_args__ = (
-        UniqueConstraint("organization_id", name="uq_organization_mailboxes_org"),
-    )
+    __table_args__ = (Index("ix_organization_mailboxes_org", "organization_id"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     organization_id: Mapped[str] = mapped_column(
@@ -73,3 +80,39 @@ class OrganizationMailbox(Base, TimestampMixin):
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(String(300))
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Rotation: several mailboxes share the sending, each within its own daily limit.
+    daily_limit: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=40, server_default="40"
+    )
+    # New mailboxes start low and grow each day (warm-up) until they reach daily_limit.
+    warmup_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="1"
+    )
+    paused_reason: Mapped[str | None] = mapped_column(String(200))
+    resumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class DataProvider(enum.StrEnum):
+    HUNTER = "HUNTER"  # company facts, people search, email finder and checker
+    REOON = "REOON"  # email checker
+    ZEROBOUNCE = "ZEROBOUNCE"  # email checker
+
+
+class OrganizationDataKey(Base, TimestampMixin):
+    """A subscriber's own API key for a data provider (stored encrypted)."""
+
+    __tablename__ = "organization_data_keys"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "provider", name="uq_organization_data_keys"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("organizations.id"), nullable=False
+    )
+    provider: Mapped[str] = mapped_column(String(16), nullable=False)
+    api_key: Mapped[str] = mapped_column(Text, nullable=False)
+    last_four: Mapped[str | None] = mapped_column(String(4))
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(String(200))
