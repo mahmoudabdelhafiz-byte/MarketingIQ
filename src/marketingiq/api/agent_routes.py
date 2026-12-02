@@ -168,6 +168,10 @@ def register_agent_routes(
     def cancel_send(run_id: str, relationship_id: str, svc: Agent):
         return run_output(svc.cancel_send(run_id, relationship_id))
 
+    @app.post(base + "/runs/{run_id}/resume")
+    def resume(run_id: str, svc: Agent):
+        return run_output(svc.resume(run_id))
+
     @app.post(base + "/runs/{run_id}/cancel")
     def cancel(run_id: str, svc: Agent):
         return run_output(svc.cancel(run_id))

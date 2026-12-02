@@ -244,6 +244,22 @@ class CampaignAgentService:
             raise NotFoundError("Agent run not found")
         return run
 
+    def resume(self, run_id: str) -> AgentRun:
+        """Continue a stopped run from where it left off (finished work is kept)."""
+        require_permission(self.tenant, Permission.GENERATE_CAMPAIGN_DRAFT)
+        run = self.get(run_id, lock=True)
+        if run.status != AgentRunStatus.FAILED:
+            raise ConflictError("AGENT_RUN_NOT_STOPPED")
+        run.status = AgentRunStatus.RUNNING
+        run.error = None
+        run.finished_at = None
+        run.locked_until = None
+        # Give the company search fresh attempts.
+        run.events = [e for e in (run.events or []) if e.get("kind") != "discover-retry"]
+        self._event(run, "resume", "Resumed; continuing where it stopped.")
+        self._audit("agent.run.resumed", run, {})
+        return run
+
     def cancel(self, run_id: str) -> AgentRun:
         require_permission(self.tenant, Permission.GENERATE_CAMPAIGN_DRAFT)
         run = self.get(run_id, lock=True)
@@ -288,6 +304,14 @@ class CampaignAgentService:
             code = error_code(error)
             item = next((i for i in run.items if i["relationship_id"] == self._current), None)
             if item is None:  # discovery itself failed
+                interrupted = sum(1 for e in run.events if e.get("kind") == "discover-retry")
+                if _transient(error, code) and interrupted < MAX_DISCOVERY_RETRIES:
+                    self._event(
+                        run,
+                        "discover-retry",
+                        f"The company search was interrupted ({code}); trying again shortly.",
+                    )
+                    return run
                 return self._fail(run, f"Stopped: {code}")
             self._skip(run, item, f"Error while working on it ({code}).")
         return run
@@ -885,6 +909,19 @@ class CampaignAgentService:
                 metadata_json=metadata,
             )
         )
+
+
+MAX_DISCOVERY_RETRIES = 3
+TRANSIENT_CODES = {"NETWORK_ERROR", "RATE_LIMITED", "PROVIDER_UNAVAILABLE", "TIMEOUT"}
+
+
+def _transient(error: Exception, code: str) -> bool:
+    """Errors worth retrying later: dropped connections, rate limits, provider outages."""
+    import httpx
+
+    if isinstance(error, httpx.TransportError):
+        return True
+    return code in TRANSIENT_CODES or code.split(":")[0] in TRANSIENT_CODES
 
 
 def error_code(error: Exception) -> str:
