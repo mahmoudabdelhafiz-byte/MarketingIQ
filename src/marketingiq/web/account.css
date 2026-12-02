@@ -54,3 +54,6 @@ a { color: var(--ink); text-underline-offset: 3px; }
   .two { grid-template-columns: 1fr; }
   h1 { font-size: 2rem; }
 }
+
+/* Second word of the product name, in the logo's orange. */
+.name-accent { color: #f58220; }
