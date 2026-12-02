@@ -4548,7 +4548,17 @@
           ["RUNNING", "WAITING_APPROVAL"].includes(data.status) ? [cancelBtn] : null,
           [h("a", { href: "#/agent" }, "Campaign agent")]),
         working ? workingCard() : null,
-        data.error ? h("div", { class: "card error" }, data.error) : null,
+        data.error ? h("div", { class: "card error" },
+          h("p", null, data.error),
+          data.status === "FAILED" ? (() => {
+            const again = h("button", { class: "btn primary" }, "Try again");
+            again.onclick = () => run(again, async () => {
+              data = await post(`/agent/runs/${runId}/resume`, {});
+              render();
+            }, "Resumed");
+            return h("div", { class: "row" }, again, h("span", { class: "muted small" }, "Continues where it stopped; companies already done are kept."));
+          })() : null,
+        ) : null,
         ...data.items.filter((i) => i.status === "DRAFT_READY").map(approvalCard),
         h("div", { class: "card" },
           h("h2", null, "Companies"),
