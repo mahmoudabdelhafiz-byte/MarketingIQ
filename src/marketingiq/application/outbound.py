@@ -58,18 +58,34 @@ class OutboundSenderRegistry:
         self._senders = {sender.key.upper(): sender for sender in senders}
         self.resolver = resolver
 
-    def for_organization(self, session, organization_id: str, key: str = "SMTP") -> EmailSender:
+    def for_organization(
+        self,
+        session,
+        organization_id: str,
+        key: str = "SMTP",
+        *,
+        mailbox_id: str | None = None,
+    ) -> EmailSender:
+        """The sender for one email. ``mailbox_id``: keep the mailbox of an earlier email in
+        the same conversation (follow-ups, answers)."""
         sender = self.get(key)
         if self.resolver is None or key.upper() != "SMTP":
             return sender
-        return self.resolver(session, organization_id, sender)
+        return self.resolver(session, organization_id, sender, mailbox_id)
 
     def status_for(self, session, organization_id: str) -> list[dict]:
         if self.resolver is None:
             return self.status()
         rows = []
         for key in sorted(self._senders):
-            sender = self.for_organization(session, organization_id, key)
+            try:
+                sender = self.for_organization(session, organization_id, key)
+            except ConflictError:
+                # Mailboxes exist but today's limits are used up (or they are paused).
+                rows.append(
+                    {"provider_key": key, "configured": True, "status": "daily_limit_reached"}
+                )
+                continue
             rows.append(
                 {
                     "provider_key": key,
@@ -180,6 +196,7 @@ class OutboundSendService:
             contact_id=contact.id,
             contact_email_id=email.id,
             provider_key=sender.key,
+            mailbox_id=getattr(sender, "mailbox_id", None),
             idempotency_key=clean_key,
             status=OutboundSendStatus.PENDING,
             requested_by_user_id=self.tenant.actor_user_id,

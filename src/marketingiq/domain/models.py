@@ -155,6 +155,11 @@ class Organization(Base, TimestampMixin):
     uses_platform_mailbox: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=sa_text("1")
     )
+    # Company/email data (Hunter, Reoon, ZeroBounce) through the platform's keys; otherwise
+    # the organization adds its own keys.
+    uses_platform_data: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=sa_text("1")
+    )
     website: Mapped[str | None] = mapped_column(String(300))
     country_code: Mapped[str | None] = mapped_column(String(2))
     signup_note: Mapped[str | None] = mapped_column(String(1000))

@@ -21,6 +21,7 @@ from marketingiq.application.accounts import (
 )
 from marketingiq.application.auth import create_access_token, decode_access_token
 from marketingiq.application.calendar_tokens import TokenCipher
+from marketingiq.application.data_keys import DataKeyService
 from marketingiq.application.login_throttle import (
     LoginThrottled,
     LoginThrottlePolicy,
@@ -110,6 +111,13 @@ class MailboxBody(BaseModel):
     imap_username: str | None = Field(default=None, max_length=320)
     imap_password: str | None = Field(default=None, max_length=500)
     imap_folder: str | None = Field(default=None, max_length=120)
+    daily_limit: int | None = Field(default=None, ge=1, le=200)
+    # True for an address that already sends regularly: no warm-up.
+    established: bool = False
+
+
+class DataKeyBody(BaseModel):
+    api_key: str = Field(min_length=8, max_length=500)
 
 
 class StatusBody(BaseModel):
@@ -122,6 +130,7 @@ class PlanBody(BaseModel):
     ai_limit: int | None = Field(default=None, ge=0)
     seat_limit: int | None = Field(default=None, ge=0)
     uses_platform_mailbox: bool | None = None
+    uses_platform_data: bool | None = None
 
 
 def _notify_emails() -> tuple[str, ...]:
@@ -272,17 +281,54 @@ def register_account_routes(
     def get_mailbox(context: Tenant, db: DB):
         return mailbox(context, db).describe()
 
-    @app.put(prefix + "/mailbox")
-    def save_mailbox(body: MailboxBody, context: Tenant, db: DB):
-        return mailbox_output(mailbox(context, db).save(body.model_dump()))
+    @app.post(prefix + "/mailboxes", status_code=201)
+    def add_mailbox(body: MailboxBody, context: Tenant, db: DB):
+        svc = mailbox(context, db)
+        return mailbox_output(svc.save(body.model_dump()), db, svc.now)
 
-    @app.post(prefix + "/mailbox/test")
-    def test_mailbox(context: Tenant, db: DB):
-        return mailbox(context, db).test()
+    @app.put(prefix + "/mailboxes/{mailbox_id}")
+    def save_mailbox(mailbox_id: str, body: MailboxBody, context: Tenant, db: DB):
+        svc = mailbox(context, db)
+        return mailbox_output(svc.save(body.model_dump(), mailbox_id), db, svc.now)
 
-    @app.delete(prefix + "/mailbox", status_code=204, response_class=Response)
-    def delete_mailbox(context: Tenant, db: DB):
-        mailbox(context, db).delete()
+    @app.post(prefix + "/mailboxes/{mailbox_id}/test")
+    def test_mailbox(mailbox_id: str, context: Tenant, db: DB):
+        return mailbox(context, db).test(mailbox_id)
+
+    @app.post(prefix + "/mailboxes/{mailbox_id}/pause")
+    def pause_mailbox(mailbox_id: str, context: Tenant, db: DB):
+        svc = mailbox(context, db)
+        return mailbox_output(svc.set_active(mailbox_id, False), db, svc.now)
+
+    @app.post(prefix + "/mailboxes/{mailbox_id}/resume")
+    def resume_mailbox(mailbox_id: str, context: Tenant, db: DB):
+        svc = mailbox(context, db)
+        return mailbox_output(svc.set_active(mailbox_id, True), db, svc.now)
+
+    @app.delete(prefix + "/mailboxes/{mailbox_id}", status_code=204, response_class=Response)
+    def delete_mailbox(mailbox_id: str, context: Tenant, db: DB):
+        mailbox(context, db).delete(mailbox_id)
+        return Response(status_code=204)
+
+    # Data keys (subscribers' own Hunter / Reoon / ZeroBounce) -------------------------------------
+
+    def data_keys(context: TenantContext, db: Session) -> DataKeyService:
+        return DataKeyService(db, context, TokenCipher(secret))
+
+    @app.get(prefix + "/data-keys")
+    def get_data_keys(context: Tenant, db: DB):
+        return data_keys(context, db).describe()
+
+    @app.put(prefix + "/data-keys/{provider}")
+    def save_data_key(provider: str, body: DataKeyBody, context: Tenant, db: DB):
+        svc = data_keys(context, db)
+        check = getattr(app.state, "hunter_key_check", None)
+        svc.save(provider, body.api_key, **({"check": check} if check else {}))
+        return svc.describe()
+
+    @app.delete(prefix + "/data-keys/{provider}", status_code=204, response_class=Response)
+    def delete_data_key(provider: str, context: Tenant, db: DB):
+        data_keys(context, db).delete(provider)
         return Response(status_code=204)
 
     # Platform owner ----------------------------------------------------------------------------
@@ -307,7 +353,8 @@ def register_account_routes(
     @app.put("/api/v1/admin/organizations/{organization_id}/plan")
     def admin_plan(organization_id: str, body: PlanBody, user: CurrentUser, db: DB):
         values = body.model_dump(exclude_none=False)
-        if body.uses_platform_mailbox is None:
-            values.pop("uses_platform_mailbox")
+        for flag in ("uses_platform_mailbox", "uses_platform_data"):
+            if values.get(flag) is None:
+                values.pop(flag, None)
         item = admin(user, db).set_plan(organization_id, values)
         return {"id": item.id, "plan": item.plan}
