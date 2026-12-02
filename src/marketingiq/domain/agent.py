@@ -95,6 +95,8 @@ class ScheduledSend(Base, TimestampMixin):
     lawful_basis: Mapped[str | None] = mapped_column(String(32))
     lawful_basis_source: Mapped[str | None] = mapped_column(String(500))
     signature_id: Mapped[str | None] = mapped_column(String(36))
+    # Product images/videos chosen at approval (None = the product's defaults, [] = none).
+    media_ids: Mapped[list[str] | None] = mapped_column(JSON)
     status: Mapped[ScheduledSendStatus] = mapped_column(
         Enum(ScheduledSendStatus, native_enum=False, length=32),
         nullable=False,

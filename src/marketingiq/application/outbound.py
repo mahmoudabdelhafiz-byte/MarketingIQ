@@ -124,10 +124,15 @@ class OutboundSendService:
         lawful_basis: str | None = None,
         lawful_basis_source: str | None = None,
         signature_id: str | None = None,
+        media_ids: list[str] | None = None,
     ) -> OutboundSendAttempt:
         require_permission(self.tenant, Permission.SEND_OUTBOUND_EMAIL)
         relationship = self._relationship(relationship_id)
         draft = self._draft(relationship, draft_id)
+        from marketingiq.application.media import email_media
+
+        # Checked before anything is recorded: unknown images or videos stop the send.
+        media = email_media(self.session, self.tenant.organization_id, draft.product_id, media_ids)
         clean_key = idempotency_key.strip()
         if len(clean_key) < 8 or len(clean_key) > 100:
             raise ValueError("idempotency_key must contain 8 to 100 characters")
@@ -201,6 +206,7 @@ class OutboundSendService:
                     ),
                     signature_html=signature.html if signature else None,
                     signature_text=signature.text if signature else None,
+                    media=media,
                 )
             )
             if not result.accepted:

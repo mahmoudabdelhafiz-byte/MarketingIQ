@@ -58,6 +58,7 @@ from marketingiq.domain.agent import (
     ScheduledSendStatus,
 )
 from marketingiq.domain.campaign_ai import CampaignAIGenerationAttempt
+from marketingiq.domain.campaigns import CampaignDraft
 from marketingiq.domain.decision_makers import ContactStatus, ReviewStatus
 from marketingiq.domain.models import (
     AuditLog,
@@ -521,6 +522,7 @@ class CampaignAgentService:
         lawful_basis: str | None = None,
         lawful_basis_source: str | None = None,
         signature_id: str | None = None,
+        media_ids: list[str] | None = None,
     ) -> AgentRun:
         require_permission(self.tenant, Permission.REVIEW_CAMPAIGN_DRAFT)
         require_permission(self.tenant, Permission.SEND_OUTBOUND_EMAIL)
@@ -538,6 +540,11 @@ class CampaignAgentService:
             resolve_signature(
                 self.session, self.tenant.organization_id, self.tenant.actor_user_id, signature_id
             )
+        if media_ids:
+            from marketingiq.application.media import email_media
+
+            draft_row = self.session.get(CampaignDraft, item["draft_id"])
+            email_media(self.session, self.tenant.organization_id, draft_row.product_id, media_ids)
         drafts = CampaignDraftService(self.session, self.tenant, now=self.now)
         new_subject = (subject or "").strip() or item.get("subject")
         new_body = (body or "").strip() or item.get("body")
@@ -562,6 +569,7 @@ class CampaignAgentService:
             lawful_basis=basis,
             lawful_basis_source=source[:500] if source else None,
             signature_id=signature_id or None,
+            media_ids=list(media_ids) if media_ids is not None else None,
             status=ScheduledSendStatus.SCHEDULED,
         )
         self.session.add(send)
@@ -1004,6 +1012,7 @@ def send_due(
                         lawful_basis=send.lawful_basis,
                         lawful_basis_source=send.lawful_basis_source,
                         signature_id=send.signature_id,
+                        media_ids=send.media_ids,
                     )
             except Exception as exc:  # recorded on the scheduled send and the run
                 error = getattr(exc, "code", None) or type(exc).__name__

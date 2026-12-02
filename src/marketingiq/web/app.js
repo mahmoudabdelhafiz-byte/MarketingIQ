@@ -73,6 +73,12 @@
     AGENT_COUNT_OUT_OF_RANGE: "Ask for between 1 and 10 companies per run.",
     AGENT_BUDGET_OUT_OF_RANGE: "The credit budget must be between 0 and 100.",
     AGENT_LAWFUL_BASIS_REQUIRED: "This person is in Saudi Arabia or Egypt: choose the lawful basis and say how it was obtained before approving.",
+    MEDIA_IMAGE_TOO_LARGE: "Images can be up to 1.5 MB. Try a smaller or compressed version.",
+    MEDIA_IMAGE_INVALID: "Use a PNG, JPEG, GIF or WebP image.",
+    MEDIA_LIMIT_REACHED: "A product can have up to 10 images and videos. Remove one first.",
+    MEDIA_VIDEO_LINK_INVALID: "Enter the video address, starting with https://",
+    MEDIA_LINK_INVALID: "Links must start with https://",
+    MEDIA_NOT_FOUND: "One of the chosen images or videos was removed. Choose again.",
     PLAN_LIMIT_CREDITS: "This month's data credits are used up. Lookups resume next month, or ask us to change your plan.",
     PLAN_LIMIT_AI: "This month's AI allowance is used up. Drafts use templates until next month, or ask us to change your plan.",
     PLAN_LIMIT_SEATS: "Your plan has no free seats. Remove someone or ask us to change your plan.",
@@ -1136,6 +1142,131 @@
     );
   }
 
+  // ---------------------------------------------------------------------------------------
+  // Product images and videos for emails
+
+  const MEDIA_TIP = "Mail apps can't play video, so a video shows as a preview picture (YouTube) or a button that opens it. Keep first emails light: one image or one video works best for reaching the inbox.";
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("The file couldn't be read."));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function mediaThumb(m) {
+    if (m.preview_url) return h("img", { class: "media-thumb", src: m.preview_url, alt: m.title, loading: "lazy" });
+    return h("div", { class: "media-thumb media-play", "aria-hidden": "true" }, "▶");
+  }
+
+  function productMediaCard(productId) {
+    const card = h("div", { class: "card" }, h("p", { class: "muted" }, "Loading images and videos…"));
+    const draw = async () => {
+      const list = await soft(get(`/products/${productId}/media`), []);
+      const fileInput = h("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp", class: "visually-hidden" });
+      const addImage = h("button", { class: "btn" }, "Add image");
+      addImage.onclick = () => fileInput.click();
+      fileInput.onchange = () => {
+        const file = fileInput.files?.[0];
+        if (!file) return;
+        if (file.size > 1500000) { toast("Images can be up to 1.5 MB. Try a smaller or compressed version.", true); return; }
+        const title = input({ value: file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " "), maxlength: 160 });
+        const link = input({ type: "url", maxlength: 1000, placeholder: "https://… (optional)" });
+        const byDefault = h("input", { type: "checkbox" });
+        modal("Add image", [
+          field("Description", title, "Shown if the image doesn't load, and read by screen readers."),
+          field("Opens this page when clicked", link),
+          h("label", { class: "check" }, byDefault, " Include in emails by default"),
+        ], {
+          submitLabel: "Upload image",
+          onSubmit: async () => {
+            const data = await readFileAsDataUrl(file);
+            await post(`/products/${productId}/media`, { kind: "IMAGE", data, title: title.value.trim() || null, link_url: link.value.trim() || null, include_by_default: byDefault.checked });
+            toast("Image added");
+            draw();
+          },
+        });
+        fileInput.value = "";
+      };
+      const addVideo = h("button", { class: "btn" }, "Add video link");
+      addVideo.onclick = () => {
+        const url = input({ type: "url", required: true, maxlength: 1000, placeholder: "https://www.youtube.com/watch?v=…" });
+        const title = input({ maxlength: 160, placeholder: "Watch: how it works in 2 minutes" });
+        const byDefault = h("input", { type: "checkbox" });
+        modal("Add video link", [
+          field("Video address", url, "YouTube links show a preview picture; other links show a button."),
+          field("Text shown with it", title),
+          h("label", { class: "check" }, byDefault, " Include in emails by default"),
+        ], {
+          submitLabel: "Add video",
+          onSubmit: async () => {
+            await post(`/products/${productId}/media`, { kind: "VIDEO", link_url: url.value.trim(), title: title.value.trim() || null, include_by_default: byDefault.checked });
+            toast("Video added");
+            draw();
+          },
+        });
+      };
+      const rows = list.map((m) => {
+        const def = h("input", { type: "checkbox", checked: m.include_by_default });
+        def.onchange = () => run(def, () => patch(`/products/${productId}/media/${m.id}`, { include_by_default: def.checked }), def.checked ? "Included by default" : "Not included by default").catch(() => draw());
+        const remove = h("button", { class: "btn small danger" }, "Remove");
+        remove.onclick = () => run(remove, async () => {
+          if (!confirm(`Remove "${m.title}"? Emails already sent keep showing it only if it is still here.`)) return;
+          await api("DELETE", orgPath(`/products/${productId}/media/${m.id}`));
+          draw();
+        }, "Removed");
+        return h("div", { class: "media-row" },
+          mediaThumb(m),
+          h("div", { class: "media-info" },
+            h("strong", null, m.title),
+            h("div", { class: "muted small" }, m.kind === "VIDEO" ? "Video link" : `Image · ${Math.round((m.size_bytes || 0) / 1024)} KB`),
+            m.link_url ? h("a", { class: "small", href: m.link_url, target: "_blank", rel: "noopener noreferrer" }, m.kind === "VIDEO" ? "Open video" : "Opens a page") : null,
+          ),
+          h("label", { class: "check small" }, def, " Default"),
+          remove,
+        );
+      });
+      card.replaceChildren(
+        h("div", { class: "card-head" }, h("h2", null, "Images and videos for emails"), h("div", { class: "row" }, addImage, addVideo, fileInput)),
+        list.length ? h("div", { class: "media-list" }, rows) : h("p", { class: "muted" }, "No images or videos yet. Add a product screenshot or a short demo video to show below the email text."),
+        h("p", { class: "muted small" }, MEDIA_TIP),
+      );
+    };
+    draw();
+    return card;
+  }
+
+  // Checkboxes to pick images/videos for one email. value(): ids, or null when nothing exists.
+  function mediaPicker(productId) {
+    const box = h("div", { class: "media-pick" });
+    let items = [];
+    const boxes = new Map();
+    const holder = h("div", { class: "field" }, h("span", null, "Images and videos"), box);
+    holder.hidden = true;
+    if (productId) {
+      soft(get(`/products/${productId}/media`), []).then((list) => {
+        items = list;
+        if (!list.length) return;
+        holder.hidden = false;
+        box.replaceChildren(...list.map((m) => {
+          const cb = h("input", { type: "checkbox", checked: m.include_by_default });
+          boxes.set(m.id, cb);
+          cb.onchange = () => {
+            const chosen = [...boxes.values()].filter((x) => x.checked);
+            if (chosen.length > 3) { cb.checked = false; toast("Up to 3 images or videos per email.", true); }
+          };
+          return h("label", { class: "check media-choice" }, cb, mediaThumb(m), h("span", null, m.title));
+        }), h("p", { class: "muted small" }, "Shown below the text, before your signature."));
+      });
+    }
+    return {
+      el: holder,
+      value: () => (items.length ? [...boxes.entries()].filter(([, cb]) => cb.checked).map(([id]) => id) : null),
+    };
+  }
+
   async function viewProduct(productId) {
     const [product, icps, personas] = await Promise.all([
       get(`/products/${productId}`),
@@ -1167,6 +1298,7 @@
         ],
         h("a", { href: "#/products" }, "Products"),
       ),
+      productMediaCard(product.id),
       h(
         "div",
         { class: "grid cols-2" },
@@ -2615,6 +2747,7 @@
     const send = async () => {
       const key = newKey();
       const sig = await signatureSelect();
+      const media = mediaPicker(draft.product_id);
       const followUpsOn = h("input", { type: "checkbox", checked: true });
       const followUpMode = select([
         { value: "approve", label: "after I approve each one (Follow-ups page)" },
@@ -2633,6 +2766,7 @@
           h("p", null, "Send this approved email to ", h("strong", null, contactName(draft.contact_id)), " now?"),
           h("div", { class: "email-preview" }, h("strong", null, draft.subject), "\n\n", draft.body),
           h("div", { class: "field" }, h("span", null, "Signature"), sig.el, sig.empty ? h("a", { class: "small", href: "#/signatures" }, "Add your signature") : null),
+          media.el,
           h("p", { class: "muted small" }, "Your signature and an unsubscribe link are added below the text. The email is sent once only."),
           h("label", { class: "check" }, followUpsOn, " Follow up if there is no reply: 2 short emails in the same thread, after 3 and 7 days. They stop automatically on any reply, bounce or unsubscribe."),
           h("div", { class: "field" }, h("span", null, "Follow-ups are sent"), followUpMode),
@@ -2651,6 +2785,7 @@
               lawful_basis: basis.value || null,
               lawful_basis_source: basisSource.value.trim() || null,
               signature_id: sig.el.value || null,
+              media_ids: media.value(),
             });
             if (attempt.status === "SENT") toast(attempt.follow_ups?.length ? `Email sent · ${attempt.follow_ups.length} follow-ups scheduled` : "Email sent");
             else toast(`Send failed: ${attempt.error_category || attempt.status}`, true);
@@ -4478,9 +4613,10 @@
         list.forEach((sg) => sigPick.insertBefore(h("option", { value: sg.id }, `${sg.label}${sg.is_default ? " (default)" : ""}`), sigPick.lastChild));
         if (!list.length) sigPick.after(h("a", { class: "small sig-hint", href: "#/signatures" }, "Add your signature"));
       });
+      const mediaPick = mediaPicker(data.product_id);
       const approveBtn = h("button", { class: "btn primary" }, "Approve and schedule");
       approveBtn.onclick = () => run(approveBtn, async () => {
-        const payload = { subject: subject.value, body: body.value, signature_id: sigPick.value || null };
+        const payload = { subject: subject.value, body: body.value, signature_id: sigPick.value || null, media_ids: mediaPick.value() };
         if (item.needs_lawful_basis) {
           if (!basis.value || !source.value.trim()) throw new Error("Choose the lawful basis and say how it was obtained.");
           payload.lawful_basis = basis.value;
@@ -4514,6 +4650,7 @@
         field("Subject", subject),
         field("Email", body, "Your signature and the unsubscribe link are added below this text when it is sent."),
         field("Signature", sigPick),
+        mediaPick.el,
         item.needs_lawful_basis
           ? h("div", { class: "row" }, field("Lawful basis (Saudi/Egypt PDPL)", basis), field("How and when it was obtained", source))
           : null,

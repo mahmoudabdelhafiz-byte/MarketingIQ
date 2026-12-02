@@ -1607,3 +1607,15 @@ body.public {
 
 /* Second word of the product name, in the logo's orange. */
 .name-accent { color: #f58220; }
+
+/* Product images and videos */
+.media-list { display: grid; gap: 10px; margin-bottom: 12px; }
+.media-row { display: grid; grid-template-columns: 96px 1fr auto auto; gap: 14px; align-items: center; padding: 8px; border: 1px solid rgba(14, 34, 64, .1); border-radius: 10px; }
+.media-thumb { width: 96px; height: 60px; object-fit: cover; border-radius: 6px; background: #0e2240; display: block; }
+.media-play { color: #fcfaf5; display: grid; place-items: center; font-size: 20px; }
+.media-info { display: grid; gap: 2px; min-width: 0; }
+.media-pick { display: grid; gap: 8px; }
+.media-choice { display: grid; grid-template-columns: auto 64px 1fr; gap: 10px; align-items: center; }
+.media-choice .media-thumb { width: 64px; height: 40px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 640px) { .media-row { grid-template-columns: 72px 1fr; } .media-row .media-thumb { width: 72px; height: 46px; } }

@@ -9,6 +9,7 @@ from email.utils import formataddr, make_msgid
 
 from marketingiq.application.languages import pack
 from marketingiq.domain.outbound import (
+    EmailMedia,
     OutboundMessage,
     OutboundProviderAuthenticationError,
     OutboundProviderError,
@@ -23,10 +24,64 @@ def unsubscribe_footer(body: str, unsubscribe_url: str, language: str = "en") ->
     return f"{body.rstrip()}\n\n--\n{pack(language).unsubscribe}\n{unsubscribe_url}\n"
 
 
+def media_html(media: tuple[EmailMedia, ...]) -> str:
+    """Images and video previews for the HTML part, sized for mail apps (max 520 px wide)."""
+    blocks = []
+    for item in media:
+        title = html.escape(item.title)
+        link = html.escape(item.link_url, quote=True) if item.link_url else None
+        if item.kind == "VIDEO" and link:
+            if item.image_url:
+                picture = (
+                    f'<img src="{html.escape(item.image_url, quote=True)}" alt="{title}" '
+                    'width="520" style="display:block;width:100%;max-width:520px;height:auto;'
+                    'border:0;border-radius:8px">'
+                )
+                blocks.append(
+                    f'<div style="margin:0 0 16px"><a href="{link}">{picture}</a>'
+                    f'<p style="margin:6px 0 0"><a href="{link}" style="color:#0e2240;'
+                    f'font-weight:bold">&#9654; {title}</a></p></div>'
+                )
+            else:
+                blocks.append(
+                    f'<p style="margin:0 0 16px"><a href="{link}" style="display:inline-block;'
+                    "padding:10px 16px;background:#0e2240;color:#ffffff;border-radius:6px;"
+                    f'text-decoration:none;font-weight:bold">&#9654; {title}</a></p>'
+                )
+        elif item.kind == "IMAGE" and item.image_url:
+            picture = (
+                f'<img src="{html.escape(item.image_url, quote=True)}" alt="{title}" width="520" '
+                'style="display:block;width:100%;max-width:520px;height:auto;border:0;'
+                'border-radius:8px">'
+            )
+            blocks.append(
+                '<div style="margin:0 0 16px">'
+                + (f'<a href="{link}">{picture}</a>' if link else picture)
+                + "</div>"
+            )
+    return "".join(blocks)
+
+
+def media_text(media: tuple[EmailMedia, ...]) -> str:
+    """The plain-text part: one line per video or linked image."""
+    lines = []
+    for item in media:
+        if item.kind == "VIDEO" and item.link_url:
+            lines.append(f"{item.title}: {item.link_url}")
+        elif item.kind == "IMAGE" and item.link_url:
+            lines.append(f"{item.title}: {item.link_url}")
+    return "\n".join(lines)
+
+
 def html_email(
-    body: str, signature_html: str, unsubscribe_url: str | None, language: str = "en"
+    body: str,
+    signature_html: str | None,
+    unsubscribe_url: str | None,
+    language: str = "en",
+    media: tuple[EmailMedia, ...] = (),
 ) -> str:
-    """The HTML part: the (plain) body as paragraphs, the saved signature, the opt-out line."""
+    """The HTML part: the (plain) body as paragraphs, product images or videos, the saved
+    signature and the opt-out line."""
 
     rtl = pack(language).rtl
     paragraphs = [p.strip() for p in body.strip().split("\n\n") if p.strip()]
@@ -48,7 +103,8 @@ def html_email(
     return (
         f'<!doctype html><html><body{direction} style="margin:0">'
         '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;'
-        f'color:#111827">{html_body}<div style="margin-top:18px">{signature_html}</div>'
+        f'color:#111827">{html_body}{media_html(media)}'
+        f'<div style="margin-top:18px">{signature_html or ""}</div>'
         f"{footer}</div></body></html>"
     )
 
@@ -110,6 +166,8 @@ class SMTPEmailSender:
         if message.references:
             email["References"] = " ".join(message.references)
         body = message.body
+        if media_text(message.media):
+            body = f"{body.rstrip()}\n\n{media_text(message.media)}"
         if message.signature_text:
             body = f"{body.rstrip()}\n\n{message.signature_text.strip()}"
         if message.unsubscribe_url:
@@ -118,13 +176,14 @@ class SMTPEmailSender:
             email["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
             body = unsubscribe_footer(body, message.unsubscribe_url, message.language)
         email.set_content(body)
-        if message.signature_html:
+        if message.signature_html or message.media:
             email.add_alternative(
                 html_email(
                     message.body,
                     message.signature_html,
                     message.unsubscribe_url,
                     message.language,
+                    message.media,
                 ),
                 subtype="html",
             )
