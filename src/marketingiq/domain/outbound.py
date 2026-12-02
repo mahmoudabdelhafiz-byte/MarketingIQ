@@ -41,6 +41,17 @@ class OutboundProviderRejected(OutboundProviderError):
 
 
 @dataclass(frozen=True)
+class EmailMedia:
+    """A product image or video shown below the text (videos as a picture or button that opens
+    the video)."""
+
+    kind: str  # IMAGE or VIDEO
+    title: str
+    image_url: str | None = None
+    link_url: str | None = None
+
+
+@dataclass(frozen=True)
 class OutboundMessage:
     recipient: str
     subject: str
@@ -55,6 +66,8 @@ class OutboundMessage:
     # Sender's saved signature (cleaned HTML and its plain-text version).
     signature_html: str | None = None
     signature_text: str | None = None
+    # Product images and videos chosen for this email.
+    media: tuple[EmailMedia, ...] = ()
 
 
 @dataclass(frozen=True)
