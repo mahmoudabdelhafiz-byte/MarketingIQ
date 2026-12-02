@@ -321,17 +321,25 @@ class AIWebSearchDiscoveryProvider:
         return [item for item in items if isinstance(item, dict)]
 
     def _post(self, url: str, headers: dict[str, str], payload: dict[str, Any]) -> dict[str, Any]:
-        try:
-            if self._client is not None:
-                response = self._client.post(
-                    url, headers=headers, json=payload, timeout=self.settings.timeout_seconds
-                )
-            else:
-                response = httpx.post(
-                    url, headers=headers, json=payload, timeout=self.settings.timeout_seconds
-                )
-        except (httpx.TimeoutException, httpx.NetworkError):
-            raise AIDiscoveryError("NETWORK_ERROR") from None
+        response = None
+        # One retry: providers sometimes drop a long request ("server disconnected").
+        for attempt in range(2):
+            try:
+                if self._client is not None:
+                    response = self._client.post(
+                        url, headers=headers, json=payload, timeout=self.settings.timeout_seconds
+                    )
+                else:
+                    response = httpx.post(
+                        url, headers=headers, json=payload, timeout=self.settings.timeout_seconds
+                    )
+                break
+            except httpx.TimeoutException:
+                raise AIDiscoveryError("NETWORK_ERROR") from None  # a slow answer is not retried
+            except httpx.TransportError:
+                # Connection refused/reset, or the server closed it without answering.
+                if attempt == 1:
+                    raise AIDiscoveryError("NETWORK_ERROR") from None
         try:
             raise_for_status(response.status_code)
         except LLMError as error:

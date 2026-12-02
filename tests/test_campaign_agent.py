@@ -329,3 +329,71 @@ def test_uae_drafts_in_english_and_can_be_rewritten(session, no_research):
     assert item["draft_id"] != first and item["language"] == "ar"
     assert item["draft_source"] == "TEMPLATE"  # the fake AI writes English only
     assert "not usable" in item["draft_note"]
+
+
+class DroppingSearch:
+    """The default source fails the way a dropped connection does."""
+
+    key = "HUNTER"
+    configured = True
+    costs_credits = False
+
+    def __init__(self):
+        self.calls = 0
+
+    def discover(self, criteria, offset=0):
+        import httpx
+
+        self.calls += 1
+        raise httpx.RemoteProtocolError("Server disconnected without sending a response.")
+
+
+def test_interrupted_search_is_retried_then_stops_and_can_resume(session):
+    seeded = seed(session)
+    search = DroppingSearch()
+    svc = agent(session, seeded, discovery=search)
+    run = svc.start("Contact 1 company for CardIQ in UAE", credit_budget=0)
+    for _ in range(3):
+        svc.advance(run.id)
+        assert run.status == AgentRunStatus.RUNNING
+    assert sum(1 for e in run.events if e["kind"] == "discover-retry") == 3
+    svc.advance(run.id)
+    assert run.status == AgentRunStatus.FAILED and "RemoteProtocolError" in run.error
+
+    svc.deps.discovery_provider = FakeDiscovery([("newco.example", "NewCo")])
+    svc.resume(run.id)
+    assert run.status == AgentRunStatus.RUNNING and run.error is None
+    svc.advance(run.id)
+    assert [i["domain"] for i in run.items] == ["newco.example"]
+    with pytest.raises(ConflictError, match="AGENT_RUN_NOT_STOPPED"):
+        svc.resume(run.id)
+
+
+def test_ai_clients_retry_a_dropped_connection_once():
+    import httpx
+
+    from marketingiq.infrastructure.llm_clients import LLMError, _HttpClient
+
+    calls = []
+
+    def flaky(request):
+        calls.append(request)
+        if len(calls) == 1:
+            raise httpx.RemoteProtocolError("Server disconnected", request=request)
+        return httpx.Response(200, json={"ok": True})
+
+    class Settings:
+        api_key = "k"
+        model = "m"
+        timeout_seconds = 5
+
+    client = _HttpClient(Settings(), httpx.Client(transport=httpx.MockTransport(flaky)))
+    assert client.post_json("https://ai.example/v1", {}, {}) == {"ok": True}
+    assert len(calls) == 2
+
+    def always_down(request):
+        raise httpx.ConnectError("refused", request=request)
+
+    down = _HttpClient(Settings(), httpx.Client(transport=httpx.MockTransport(always_down)))
+    with pytest.raises(LLMError, match="NETWORK_ERROR"):
+        down.post_json("https://ai.example/v1", {}, {})

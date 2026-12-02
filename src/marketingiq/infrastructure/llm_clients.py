@@ -75,17 +75,25 @@ class _HttpClient:
     def post_json(self, url: str, headers: dict[str, str], payload: dict[str, Any]) -> dict:
         if not self.settings.api_key:
             raise LLMError("NOT_CONFIGURED")
-        try:
-            if self._client is not None:
-                response = self._client.post(
-                    url, headers=headers, json=payload, timeout=self.settings.timeout_seconds
-                )
-            else:
-                response = httpx.post(
-                    url, headers=headers, json=payload, timeout=self.settings.timeout_seconds
-                )
-        except (httpx.TimeoutException, httpx.NetworkError):
-            raise LLMError("NETWORK_ERROR") from None
+        response = None
+        # One retry: providers sometimes drop a long request ("server disconnected").
+        for attempt in range(2):
+            try:
+                if self._client is not None:
+                    response = self._client.post(
+                        url, headers=headers, json=payload, timeout=self.settings.timeout_seconds
+                    )
+                else:
+                    response = httpx.post(
+                        url, headers=headers, json=payload, timeout=self.settings.timeout_seconds
+                    )
+                break
+            except httpx.TimeoutException:
+                raise LLMError("NETWORK_ERROR") from None  # a slow answer is not retried
+            except httpx.TransportError:
+                # Connection refused/reset, or the server closed it without answering.
+                if attempt == 1:
+                    raise LLMError("NETWORK_ERROR") from None
         raise_for_status(response.status_code)
         try:
             data = response.json()
