@@ -30,9 +30,21 @@ WORKFLOW_VERSION = "company-research-v1"
 
 
 class ProviderRegistry:
-    def __init__(self, providers: list[CompanyEnrichmentProvider]) -> None:
+    """Data providers by key. With a resolver (application.data_keys), an organization that
+    must use its own keys gets providers built from them; see for_organization."""
+
+    def __init__(self, providers: list[CompanyEnrichmentProvider], resolver=None) -> None:
         self._providers = {provider.key: provider for provider in providers}
         self._priority = {"PUBLIC_WEB": 10, "REOON": 50, "ZEROBOUNCE": 60, "HUNTER": 100}
+        self.resolver = resolver
+
+    def for_organization(self, session, organization_id: str) -> ProviderRegistry:
+        if self.resolver is None:
+            return self
+        providers = self.resolver(session, organization_id, dict(self._providers))
+        if providers == self._providers:
+            return self
+        return ProviderRegistry(list(providers.values()))
 
     def get(self, key: str) -> CompanyEnrichmentProvider:
         try:
@@ -57,11 +69,17 @@ class ProviderRegistry:
         ]
 
 
+def registry_for(registry, session, organization_id: str):
+    """The registry an organization's lookups use (its own data keys when required)."""
+    resolve = getattr(registry, "for_organization", None)
+    return resolve(session, organization_id) if resolve else registry
+
+
 class CompanyResearchService:
     def __init__(self, session: Session, tenant: TenantContext, registry: ProviderRegistry) -> None:
         self.session = session
         self.tenant = tenant
-        self.registry = registry
+        self.registry = registry_for(registry, session, tenant.organization_id)
         self.public_freshness = timedelta(
             hours=int(os.environ.get("PUBLIC_WEB_FRESHNESS_HOURS", "24"))
         )

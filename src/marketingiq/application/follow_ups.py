@@ -586,9 +586,15 @@ def _deliver(
         return item
     original = session.get(OutboundSendAttempt, item.initial_attempt_id)
     email = session.get(ContactEmail, item.contact_email_id)
-    sender = registry.for_organization(
-        session, item.organization_id, original.provider_key if original else "SMTP"
-    )
+    try:
+        sender = registry.for_organization(
+            session,
+            item.organization_id,
+            original.provider_key if original else "SMTP",
+            mailbox_id=original.mailbox_id if original else None,
+        )
+    except ConflictError:
+        return item  # every mailbox is at today's limit or paused: it stays due for later
     item.provider_key = sender.key
     if not sender.configured:
         item.status = FollowUpStatus.FAILED

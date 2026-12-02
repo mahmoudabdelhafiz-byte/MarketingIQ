@@ -23,6 +23,7 @@ from marketingiq.application.campaign_agent import (
     member_tenant,
     send_due,
 )
+from marketingiq.application.data_keys import make_data_resolver
 from marketingiq.application.mailboxes import make_resolver
 from marketingiq.application.outbound import OutboundSenderRegistry
 from marketingiq.application.research import ProviderRegistry
@@ -47,7 +48,8 @@ def main() -> None:
     senders = OutboundSenderRegistry([SMTPEmailSender()], resolver=make_resolver())
     deps = AgentDependencies(
         provider_registry=ProviderRegistry(
-            [PublicWebProvider(), HunterProvider(), ReoonVerifier(), ZeroBounceVerifier()]
+            [PublicWebProvider(), HunterProvider(), ReoonVerifier(), ZeroBounceVerifier()],
+            resolver=make_data_resolver(),
         ),
         discovery_provider=HunterDiscoveryProvider(),
         extra_discovery_providers={AI_SOURCE_KEY: build_ai_discovery_provider()},

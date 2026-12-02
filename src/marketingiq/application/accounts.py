@@ -158,6 +158,7 @@ class AccountService:
             status=OrganizationStatus.PENDING.value,
             plan="TRIAL",
             uses_platform_mailbox=False,
+            uses_platform_data=False,
             website=website,
             country_code=country,
             signup_note=(request.note or "").strip()[:1000] or None,
@@ -569,6 +570,7 @@ class PlatformAdminService:
                     "created_at": organization.created_at,
                     "approved_at": organization.approved_at,
                     "uses_platform_mailbox": organization.uses_platform_mailbox,
+                    "uses_platform_data": organization.uses_platform_data,
                     "credit_limit": organization.credit_limit,
                     "ai_limit": organization.ai_limit,
                     "seat_limit": organization.seat_limit,
@@ -622,8 +624,8 @@ class PlatformAdminService:
                     f"Your {self.brand} account is ready",
                     f"Good news: {organization.name} now has access to {self.brand}.\n\n"
                     f"Sign in here: {self.base_url}/app\n\n"
-                    "First steps: connect your mailbox (Settings → Mailbox), add your product, "
-                    "and start the campaign agent.",
+                    "First steps: add your sending mailbox and your Hunter key (Account → "
+                    "Mailboxes and data), add your product, and start the campaign agent.",
                 )
         return organization
 
@@ -648,6 +650,9 @@ class PlatformAdminService:
         organization.seat_limit = limit("seat_limit")
         if "uses_platform_mailbox" in values:
             organization.uses_platform_mailbox = bool(values["uses_platform_mailbox"])
+        if "uses_platform_data" in values:
+            # Only after the data providers have agreed in writing to resold access.
+            organization.uses_platform_data = bool(values["uses_platform_data"])
         self._audit("organization.plan", organization, {"plan": plan})
         self.session.flush()
         return organization

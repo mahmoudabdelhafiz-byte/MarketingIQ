@@ -63,7 +63,7 @@ def readers(session, cipher: TokenCipher | None):
             use_ssl=item.imap_security == MailSecurity.SSL.value,
             starttls=item.imap_security == MailSecurity.STARTTLS.value,
         )
-        yield f"org:{item.organization_id[:8]}", reader, {item.organization_id}
+        yield f"box:{item.id}", reader, {item.organization_id}
 
 
 def main() -> None:
@@ -108,7 +108,7 @@ def main() -> None:
             for item in session.scalars(
                 select(OrganizationMailbox).where(OrganizationMailbox.imap_host.is_not(None))
             ):
-                if f"org:{item.organization_id[:8]}" not in failed:
+                if f"box:{item.id}" not in failed:
                     item.last_checked_at = now
             session.commit()
 

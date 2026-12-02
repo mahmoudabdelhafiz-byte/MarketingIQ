@@ -687,7 +687,13 @@ class ReplyAssistantService:
             raise NotFoundError("Recipient not found")
         if self._suppressed(email.email):
             raise ConflictError("REPLY_RECIPIENT_SUPPRESSED")
-        sender = self.registry.for_organization(self.session, item.organization_id, "SMTP")
+        first = self.session.get(OutboundSendAttempt, item.initial_attempt_id)
+        sender = self.registry.for_organization(
+            self.session,
+            item.organization_id,
+            "SMTP",
+            mailbox_id=first.mailbox_id if first else None,
+        )
         if not sender.configured:
             raise ConflictError("REPLY_SMTP_NOT_CONFIGURED")
         attempt = self.session.get(OutboundSendAttempt, item.initial_attempt_id)

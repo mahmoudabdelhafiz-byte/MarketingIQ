@@ -21,7 +21,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -75,11 +75,11 @@ from marketingiq.domain.models import (
 )
 from marketingiq.domain.providers import ProviderError
 
-MAX_TARGET = 10
-MAX_CREDIT_BUDGET = 100
+MAX_TARGET = 50
+MAX_CREDIT_BUDGET = 1000
 # One Hunter domain search plus the decision-maker email budget (decision_makers.py).
 CREDITS_PER_COMPANY = 13
-MAX_DISCOVERY_ROUNDS = 3
+MAX_DISCOVERY_ROUNDS = 3  # per 10 companies asked for (see discovery_rounds_for)
 EXTRA_CANDIDATES = 2  # some companies end without a reachable decision maker
 MAX_EVENTS = 200
 FREE_PROVIDERS = {"PUBLIC_WEB", "PUBLIC_WEB_DRY_RUN"}
@@ -172,7 +172,7 @@ class CampaignAgentService:
         product_id: str | None = None,
         count: int | None = None,
         countries: list[str] | None = None,
-        credit_budget: int = 20,
+        credit_budget: int | None = None,
     ) -> AgentRun:
         for permission in (
             Permission.IMPORT_COMPANIES,
@@ -180,8 +180,6 @@ class CampaignAgentService:
             Permission.GENERATE_CAMPAIGN_DRAFT,
         ):
             require_permission(self.tenant, permission)
-        if credit_budget:
-            require_permission(self.tenant, Permission.SPEND_PROVIDER_CREDITS)
         parsed = parse_instruction(instruction, self._active_products())
         product_id = product_id or parsed["product_id"]
         if not product_id:
@@ -192,6 +190,11 @@ class CampaignAgentService:
         target = count or parsed["count"] or 5
         if not 1 <= target <= MAX_TARGET:
             raise ConflictError("AGENT_COUNT_OUT_OF_RANGE")
+        if credit_budget is None:
+            # Enough for every company to use the full people search, within the maximum.
+            credit_budget = min(target * CREDITS_PER_COMPANY, MAX_CREDIT_BUDGET)
+        if credit_budget:
+            require_permission(self.tenant, Permission.SPEND_PROVIDER_CREDITS)
         if not 0 <= credit_budget <= MAX_CREDIT_BUDGET:
             raise ConflictError("AGENT_BUDGET_OUT_OF_RANGE")
         chosen = [c.upper() for c in (countries or parsed["countries"] or [])][:6]
@@ -323,7 +326,7 @@ class CampaignAgentService:
             return self._finish_work(run)
         item = next((i for i in run.items if i["status"] in OPEN_ITEM_STATUSES), None)
         if item is None:
-            if run.discovery_rounds >= MAX_DISCOVERY_ROUNDS:
+            if run.discovery_rounds >= discovery_rounds_for(run.target_count):
                 self._event(
                     run,
                     "discover",
@@ -380,7 +383,7 @@ class CampaignAgentService:
                 + (f" ({'; '.join(preview['notes'])})" if preview.get("notes") else "")
                 + ".",
             )
-            if run.discovery_rounds >= MAX_DISCOVERY_ROUNDS:
+            if run.discovery_rounds >= discovery_rounds_for(run.target_count):
                 self._finish_work(run)
             return
         added = service.add([{"domain": c["domain"], "name": c["name"]} for c in fresh])
@@ -912,6 +915,12 @@ class CampaignAgentService:
 
 
 MAX_DISCOVERY_RETRIES = 3
+def discovery_rounds_for(target: int) -> int:
+    """Company searches allowed in one run: three for every ten companies asked for."""
+    return MAX_DISCOVERY_ROUNDS * max(1, -(-target // 10))
+
+
+WAIT_CODES = {"DAILY_SENDING_LIMIT_REACHED", "MAILBOXES_PAUSED"}
 TRANSIENT_CODES = {"NETWORK_ERROR", "RATE_LIMITED", "PROVIDER_UNAVAILABLE", "TIMEOUT"}
 
 
@@ -1053,6 +1062,12 @@ def send_due(
                     )
             except Exception as exc:  # recorded on the scheduled send and the run
                 error = getattr(exc, "code", None) or type(exc).__name__
+        if error in WAIT_CODES:
+            # Every mailbox is at today's limit (or paused): try again next working window.
+            send.send_at = next_send_time(now + timedelta(hours=14), send.country)
+            send.error = error
+            counts["postponed"] = counts.get("postponed", 0) + 1
+            continue
         sent = attempt is not None and getattr(attempt.status, "value", attempt.status) == "SENT"
         if attempt is not None and not sent:
             error = getattr(attempt, "error_category", None) or "SEND_FAILED"

@@ -89,6 +89,7 @@ class EmailSender(Protocol):
 class OutboundSendAttempt(Base):
     __tablename__ = "outbound_send_attempts"
     __table_args__ = (
+        Index("ix_outbound_send_attempts_mailbox", "mailbox_id", "requested_at"),
         UniqueConstraint(
             "organization_id",
             "idempotency_key",
@@ -131,6 +132,9 @@ class OutboundSendAttempt(Base):
     requested_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The organization mailbox that sent it (None: the server's mailbox). Follow-ups and
+    # answers go out from the same mailbox so they stay in one conversation.
+    mailbox_id: Mapped[str | None] = mapped_column(String(36))
 
 
 class SuppressionEntry(Base):

@@ -76,9 +76,9 @@ class DiscoveryDailyLimitReached(ProviderError):
 
 def ai_daily_limit() -> int:
     try:
-        return max(1, int(os.environ.get("DISCOVERY_AI_DAILY_LIMIT", "10")))
+        return max(1, int(os.environ.get("DISCOVERY_AI_DAILY_LIMIT", "40")))
     except ValueError:
-        return 10
+        return 40
 
 
 def _provider_map(
@@ -244,11 +244,17 @@ class CompanyDiscoveryService:
         now: datetime | None = None,
         extra_providers: Mapping[str, CompanyDiscoveryProvider] | None = None,
     ) -> None:
+        from marketingiq.application.data_keys import hunter_discovery_for
+        from marketingiq.application.research import registry_for
+
         self.session = session
         self.tenant = tenant
+        if getattr(provider, "key", None) == "HUNTER":
+            # Subscribers without platform data access search with their own Hunter key.
+            provider = hunter_discovery_for(session, tenant.organization_id, provider)
         self.provider = provider
         self.providers = _provider_map(provider, extra_providers)
-        self.provider_registry = provider_registry
+        self.provider_registry = registry_for(provider_registry, session, tenant.organization_id)
         self.now = _as_utc(now or datetime.now(UTC))
 
     # --- sources ----------------------------------------------------------------------

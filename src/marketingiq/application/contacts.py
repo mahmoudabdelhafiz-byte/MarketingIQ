@@ -46,7 +46,10 @@ def match_buyer_role(target: str, title: str | None, department: str | None, sen
 
 class ContactDiscoveryService:
     def __init__(self, session: Session, tenant: TenantContext, registry, now=None):
-        self.session, self.tenant, self.registry = session, tenant, registry
+        from marketingiq.application.research import registry_for
+
+        self.session, self.tenant = session, tenant
+        self.registry = registry_for(registry, session, tenant.organization_id)
         self.now = now or datetime.now(UTC)
         self.search_ttl = timedelta(hours=int(os.getenv("CONTACT_SEARCH_FRESHNESS_HOURS", "168")))
         self.find_ttl = timedelta(hours=int(os.getenv("EMAIL_FIND_FRESHNESS_HOURS", "720")))
