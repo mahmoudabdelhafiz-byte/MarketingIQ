@@ -36,6 +36,8 @@ class ApproveRequest(BaseModel):
     lawful_basis: Literal["CONSENT", "EXISTING_RELATIONSHIP", "LEGAL_REVIEWED"] | None = None
     lawful_basis_source: str | None = Field(default=None, max_length=500)
     signature_id: str | None = Field(default=None, max_length=36)
+    # Product images/videos to show; omit for the product defaults, [] for none.
+    media_ids: list[str] | None = Field(default=None, max_length=3)
 
 
 class RedraftRequest(BaseModel):
@@ -149,6 +151,7 @@ def register_agent_routes(
             lawful_basis=body.lawful_basis,
             lawful_basis_source=body.lawful_basis_source,
             signature_id=body.signature_id,
+            media_ids=body.media_ids,
         )
         sends = svc.process_due_sends()
         return run_output(svc.get(run_id)) | {"sends": sends}

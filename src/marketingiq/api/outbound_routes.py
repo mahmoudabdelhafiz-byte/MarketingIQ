@@ -26,6 +26,8 @@ class OutboundSendRequest(BaseModel):
     lawful_basis_source: str | None = Field(default=None, max_length=500)
     # A saved signature id, "NONE" for no signature, or empty for the sender's default.
     signature_id: str | None = Field(default=None, max_length=36)
+    # Product images/videos to show; omit for the product defaults, [] for none.
+    media_ids: list[str] | None = Field(default=None, max_length=3)
 
 
 class FollowUpScheduleRequest(BaseModel):
@@ -106,6 +108,7 @@ def register_outbound_routes(
             lawful_basis=body.lawful_basis,
             lawful_basis_source=body.lawful_basis_source,
             signature_id=body.signature_id,
+            media_ids=body.media_ids,
         )
         output = _attempt_output(attempt)
         output["follow_ups"] = []

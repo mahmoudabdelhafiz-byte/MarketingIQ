@@ -4,6 +4,7 @@ from sqlalchemy import CheckConstraint
 
 from marketingiq.domain.accounts import OrganizationInvite, OrganizationMailbox  # noqa: F401
 from marketingiq.domain.agent import AgentRun, ScheduledSend  # noqa: F401,E402
+from marketingiq.domain.media import ProductMedia  # noqa: F401
 from marketingiq.domain.meetings import (  # noqa: F401
     BookingSettings,
     CalendarConnection,
