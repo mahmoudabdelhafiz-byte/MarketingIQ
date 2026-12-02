@@ -601,7 +601,7 @@
               }
             },
           },
-          h("a", { class: "brand", href: "/" }, h("img", { src: "/static/favicon.svg", alt: "" }), BRAND.name),
+          h("a", { class: "brand", href: "/" }, h("img", { src: "/static/favicon.svg", alt: "" }), brandWord()),
           h("h1", { class: "login-title" }, "Welcome back"),
           h("p", { class: "muted" }, `Sign in to ${BRAND.name}.`),
           error,
@@ -698,7 +698,7 @@
       h(
         "aside",
         { class: "sidebar" },
-        h("a", { class: "brand", href: "#/dashboard" }, h("img", { src: "/static/favicon.svg", alt: "" }), BRAND.name),
+        h("a", { class: "brand", href: "#/dashboard" }, h("img", { src: "/static/favicon.svg", alt: "" }), brandWord()),
         h(
           "nav",
           { class: "nav" },
@@ -3208,6 +3208,12 @@
     );
   }
 
+  // The second word of a two-word name ("ReachFits") takes the accent colour, as in the logo.
+  function brandWord() {
+    const match = /^([A-Z][a-z]+)([A-Z][A-Za-z]+)$/.exec(BRAND.name);
+    return match ? h("span", null, match[1], h("span", { class: "name-accent" }, match[2])) : BRAND.name;
+  }
+
   // ---------------------------------------------------------------------------------------
   // SaaS: account status, team, plan usage, mailbox, platform admin
 
@@ -3225,7 +3231,7 @@
     root.append(
       h("div", { class: "login-wrap" },
         h("div", { class: "card login-card" },
-          h("a", { class: "brand", href: "/" }, h("img", { src: "/static/favicon.svg", alt: "" }), BRAND.name),
+          h("a", { class: "brand", href: "/" }, h("img", { src: "/static/favicon.svg", alt: "" }), brandWord()),
           h("h1", { class: "login-title" }, pending ? "Your request is being reviewed" : "This account is not active"),
           h("p", null, pending
             ? `Thanks for signing up ${membership.organization_name || ""}. We review each request and email you as soon as it's approved, usually within one working day.`

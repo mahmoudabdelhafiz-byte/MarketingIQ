@@ -41,8 +41,17 @@ class Brand:
     privacy_url: str
     public_url: str
 
+    def name_parts(self) -> tuple[str, str]:
+        """A two-word name like "ReachFits" splits so the second word can take the accent
+        colour, as in the logo. Other names stay whole."""
+        match = re.fullmatch(r"([A-Z][a-z]+)([A-Z][A-Za-z]+)", self.name)
+        return (match.group(1), match.group(2)) if match else (self.name, "")
+
     def values(self) -> dict[str, str]:
+        lead, accent = self.name_parts()
         return {
+            "app_name_lead": lead,
+            "app_name_accent": accent,
             "app_name": self.name,
             "app_tagline": self.tagline,
             "app_owner": self.owner,
