@@ -220,3 +220,6 @@ p { margin: 0 0 1em; }
 }
 .paused * { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: reduce) { .draft, .stamp { opacity: 1; } }
+
+/* Second word of the product name, in the logo's orange. */
+.name-accent { color: #f58220; }

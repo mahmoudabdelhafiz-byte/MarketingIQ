@@ -100,3 +100,10 @@ def test_calendar_callback_redirects_back_to_meetings(tmp_path):
         "/api/v1/calendar/oauth/google/callback?code=x&state=forged", follow_redirects=False
     )
     assert forged.headers["location"] == "/app#/meetings/calendar-link-expired"
+
+
+def test_two_word_names_split_for_the_accent_colour():
+    from marketingiq.branding import load_brand
+
+    assert load_brand({"APP_NAME": "ReachFits"}).name_parts() == ("Reach", "Fits")
+    assert load_brand({"APP_NAME": "Leadwise"}).name_parts() == ("Leadwise", "")

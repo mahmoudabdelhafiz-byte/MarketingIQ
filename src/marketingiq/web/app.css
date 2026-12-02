@@ -1604,3 +1604,6 @@ body.public {
 .meter .fill.w90 { width: 90%; }
 .meter .fill.w95 { width: 95%; }
 .meter .fill.w100 { width: 100%; }
+
+/* Second word of the product name, in the logo's orange. */
+.name-accent { color: #f58220; }
