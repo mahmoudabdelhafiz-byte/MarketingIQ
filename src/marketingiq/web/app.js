@@ -26,6 +26,10 @@
   ];
 
   const FRIENDLY_ERRORS = {
+    OPPORTUNITY_KEYWORDS_REQUIRED: "Add at least one search word.",
+    OPPORTUNITY_SOURCES_REQUIRED: "Choose at least one place to look.",
+    OPPORTUNITY_TENDER_NOT_FOR_OUTREACH: "Tenders are answered through the buyer's official channel, not by outreach.",
+    OPPORTUNITY_DOMAIN_REQUIRED: "Enter the buyer's website to add it to companies.",
     OUTBOUND_DRAFT_NOT_APPROVED: "Approve the draft before sending it.",
     OUTBOUND_DRAFT_ALREADY_SENT: "This draft has already been sent.",
     OUTBOUND_RECIPIENT_SUPPRESSED: "This recipient is on the suppression list (unsubscribed or blocked).",
@@ -184,6 +188,8 @@
   const INFO = new Set(["CONTACTED", "RESPONDED", "MEETING", "PROPOSAL", "IN_PROGRESS", "SCHEDULED"]);
   WARN.add("PAUSED");
   ["CURRENT_CONFIRMED", "READY_FOR_DRAFT", "VERIFIED", "HIGH"].forEach((x) => GOOD.add(x));
+  ["NEW", "WATCHING", "PURSUING", "BID_SUBMITTED"].forEach((x) => INFO.add(x));
+  GOOD.add("WON");
   [
     "CURRENT_LIKELY", "MEDIUM", "EMAIL_UNVERIFIED", "CONTACT_FOUND_EMAIL_MISSING", "CURRENT_UNCERTAIN",
     "PROVIDER_FOUND", "UNVERIFIED", "INSUFFICIENT_EVIDENCE", "LOW", "UNKNOWN", "PATTERN_PREDICTED", "PUBLISHED",
@@ -721,6 +727,7 @@
           link("#/meetings", "Meetings", "meetings"),
           link("#/follow-ups", "Follow-ups", "follow-ups"),
           group("Pipeline"),
+          link("#/opportunities", "Opportunities", "opportunities"),
           link("#/companies", "Companies", "companies"),
           link("#/automation", "Automation", "automation"),
           group("Setup"),
@@ -781,6 +788,7 @@
     [/^#\/follow-ups$/, "follow-ups", () => viewFollowUps()],
     [/^#\/replies$/, "replies", () => viewReplies()],
     [/^#\/meetings(?:\/([a-z-]+))?$/, "meetings", (m) => viewMeetings(m[1])],
+    [/^#\/opportunities(?:\?.*)?$/, "opportunities", () => viewOpportunities()],
     [/^#\/costs$/, "costs", () => viewCosts()],
     [/^#\/reports$/, "reports", () => viewReports()],
   ];
@@ -3346,6 +3354,227 @@
               { label: "Notes", render: (m) => h("span", { class: "muted small" }, m.outcome_note || "") },
             ], past))
         : null,
+    );
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Opportunity radar: open tenders and buying signals that match each product
+
+  const OPP_STATUS = { NEW: "New", WATCHING: "Watching", PURSUING: "Pursuing", BID_SUBMITTED: "Bid submitted", WON: "Won", LOST: "Lost", DISMISSED: "Dismissed" };
+  const OPP_SOURCES = { WORLD_BANK: "World Bank notices", AI_WEB: "AI web search (portals and news)" };
+  const OPP_COUNTRIES = [["SA", "Saudi Arabia"], ["EG", "Egypt"], ["AE", "UAE"], ["QA", "Qatar"], ["KW", "Kuwait"], ["OM", "Oman"], ["BH", "Bahrain"], ["JO", "Jordan"], ["IQ", "Iraq"], ["MA", "Morocco"], ["DJ", "Djibouti"]];
+  const splitWords = (text) => text.split(/[\n,،]+/).map((w) => w.trim()).filter(Boolean);
+
+  function daysLeft(value) {
+    if (!value) return null;
+    const ms = new Date(value).getTime() - Date.now();
+    return Math.ceil(ms / 86400000);
+  }
+
+  function openOpportunityProfile(products, profile, after) {
+    const productSel = select(products.map((p) => ({ value: p.id, label: p.name })), { value: profile?.product_id, disabled: !!profile });
+    const keywords = h("textarea", { rows: 5, placeholder: "One per line or comma separated, in English and Arabic" });
+    keywords.value = (profile?.keywords || []).join("\n");
+    const exclude = h("textarea", { rows: 2, placeholder: "Words that pull in unrelated tenders" });
+    exclude.value = (profile?.exclude_keywords || []).join(", ");
+    const chosen = new Set(profile?.countries || ["SA", "EG", "AE"]);
+    const countryBoxes = OPP_COUNTRIES.map(([code, label]) => {
+      const cb = h("input", { type: "checkbox", checked: chosen.has(code) });
+      cb.dataset.code = code;
+      return h("label", { class: "check small" }, cb, ` ${label}`);
+    });
+    const srcChosen = new Set(profile?.sources || Object.keys(OPP_SOURCES));
+    const sourceBoxes = Object.entries(OPP_SOURCES).map(([key, label]) => {
+      const cb = h("input", { type: "checkbox", checked: srcChosen.has(key) });
+      cb.dataset.key = key;
+      return h("label", { class: "check" }, cb, ` ${label}`);
+    });
+    const minScore = input({ type: "number", min: 0, max: 100, value: profile?.min_score ?? 60 });
+    const active = h("input", { type: "checkbox", checked: profile ? profile.active : true });
+    const digest = h("input", { type: "checkbox", checked: profile ? profile.digest : true });
+    const suggest = h("button", { class: "btn small", type: "button" }, "Suggest search words");
+    suggest.onclick = () => run(suggest, async () => {
+      const result = await post("/opportunities/suggest-keywords", { product_id: productSel.value });
+      const existing = splitWords(keywords.value);
+      const merged = [...existing, ...result.keywords.filter((k) => !existing.some((e) => e.toLowerCase() === k.toLowerCase()))];
+      keywords.value = merged.join("\n");
+      const ex = splitWords(exclude.value);
+      exclude.value = [...ex, ...result.exclude_keywords.filter((k) => !ex.includes(k))].join(", ");
+    }, "Search words added. Review them before saving.");
+    modal(profile ? `Radar for ${profile.product_name || "product"}` : "Set up a radar", [
+      field("Product", productSel, "The product description guides AI search and scoring."),
+      field("Search words", keywords, "Words buyers use in tender titles and project news."),
+      h("div", { class: "row" }, suggest),
+      field("Leave out items that mention", exclude),
+      h("div", { class: "field" }, h("span", null, "Countries"), h("div", { class: "check-grid" }, countryBoxes)),
+      h("div", { class: "field" }, h("span", null, "Where to look"), sourceBoxes),
+      field("Keep items scoring at least", minScore, "0 to 100. Lower it to see more, raise it to see fewer."),
+      h("label", { class: "check" }, active, " Run daily"),
+      h("label", { class: "check" }, digest, " Email admins when new items are found"),
+    ], {
+      submitLabel: profile ? "Save radar" : "Create radar",
+      onSubmit: async () => {
+        await put("/opportunities/profiles", {
+          product_id: productSel.value,
+          keywords: splitWords(keywords.value),
+          exclude_keywords: splitWords(exclude.value),
+          countries: countryBoxes.map((l) => l.querySelector("input")).filter((c) => c.checked).map((c) => c.dataset.code),
+          sources: sourceBoxes.map((l) => l.querySelector("input")).filter((c) => c.checked).map((c) => c.dataset.key),
+          min_score: Number(minScore.value || 60),
+          active: active.checked,
+          digest: digest.checked,
+        });
+        toast(profile ? "Radar saved" : "Radar created. Run it now to see the first results.");
+        after();
+      },
+    });
+  }
+
+  function openOpportunity(o, products, after) {
+    const status = select(Object.entries(OPP_STATUS).map(([value, label]) => ({ value, label })), { value: o.status });
+    const notes = h("textarea", { rows: 4, maxlength: 5000, placeholder: "Bid owner, documents to buy, questions deadline…" });
+    notes.value = o.notes || "";
+    const product = products.find((p) => p.id === o.product_id);
+    const left = daysLeft(o.deadline_at);
+    modal(o.title, [
+      h("p", { class: "muted small" }, [o.kind === "TENDER" ? "Tender" : "Buying signal", o.buyer_name, o.country, product ? `for ${product.name}` : null].filter(Boolean).join(" · ")),
+      o.deadline_at ? h("p", null, h("strong", null, `Deadline ${fmtDate(o.deadline_at)}`), left !== null ? ` (${left > 0 ? `${left} days left` : "today"})` : "") : null,
+      o.value_text ? h("p", null, `Value: ${o.value_text}`) : null,
+      o.summary ? h("p", { class: "small" }, o.summary) : null,
+      h("p", { class: "small" }, h("strong", null, `Fit ${o.fit_score}: `), o.fit_reason || ""),
+      o.url && /^https?:\/\//.test(o.url) ? h("p", null, h("a", { href: o.url, target: "_blank", rel: "noopener noreferrer" }, "Open the source page")) : null,
+      o.kind === "TENDER" ? h("p", { class: "muted small" }, "Tenders are answered through the buyer's official channel, so they are not sent to the campaign agent.") : null,
+      field("Status", status),
+      field("Notes", notes),
+    ], {
+      submitLabel: "Save",
+      onSubmit: async () => {
+        await patch(`/opportunities/${o.id}`, { status: status.value, notes: notes.value });
+        toast("Saved");
+        after();
+      },
+    });
+  }
+
+  function openAddBuyer(o, after) {
+    const domain = input({ value: o.buyer_domain || "", placeholder: "buyer-website.com", maxlength: 255 });
+    modal(`Add ${o.buyer_name || "the buyer"} to companies`, [
+      field("Company website", domain, "Their own website domain. Research and the campaign agent start from it."),
+    ], {
+      submitLabel: "Add to companies",
+      onSubmit: async () => {
+        await post(`/opportunities/${o.id}/add-to-companies`, { domain: domain.value.trim() || null });
+        toast("Added to companies");
+        after();
+      },
+    });
+  }
+
+  async function viewOpportunities() {
+    const params = new URLSearchParams(location.hash.split("?")[1] || "");
+    const filters = { status: params.get("status") || "OPEN", kind: params.get("kind") || "", product: params.get("product") || "", q: params.get("q") || "" };
+    const query = new URLSearchParams();
+    if (filters.status !== "ALL") query.set("status", filters.status);
+    if (filters.kind) query.set("kind", filters.kind);
+    if (filters.product) query.set("product_id", filters.product);
+    if (filters.q) query.set("q", filters.q);
+    const [profiles, items, products] = await Promise.all([
+      get("/opportunities/profiles"),
+      get(`/opportunities?${query}`),
+      get("/products"),
+    ]);
+    const writable = currentMembership()?.role !== "READ_ONLY";
+    const refreshView = () => render();
+    const setFilter = (key, value) => {
+      const next = new URLSearchParams({ ...filters, [key]: value });
+      [...next.keys()].forEach((k) => { if (!next.get(k) || (k === "status" && next.get(k) === "OPEN")) next.delete(k); });
+      location.hash = `#/opportunities${next.toString() ? `?${next}` : ""}`;
+    };
+
+    const unprofiled = products.filter((p) => !profiles.some((pr) => pr.product_id === p.id));
+    const addBtn = h("button", { class: "btn primary", disabled: !writable || unprofiled.length === 0 }, "Set up a radar");
+    addBtn.onclick = () => openOpportunityProfile(unprofiled, null, refreshView);
+
+    const profileRows = profiles.map((pr) => {
+      const runBtn = h("button", { class: "btn small primary", disabled: !writable }, "Run now");
+      runBtn.onclick = () => run(runBtn, async () => {
+        const s = await post(`/opportunities/profiles/${pr.id}/run`, {});
+        toast(`${s.added} new of ${s.found} found${s.notes?.length ? `. ${s.notes[0]}` : ""}`);
+        refreshView();
+      });
+      const editBtn = h("button", { class: "btn small", disabled: !writable }, "Edit");
+      editBtn.onclick = () => openOpportunityProfile(products, pr, refreshView);
+      const removeBtn = h("button", { class: "btn small danger", disabled: !writable }, "Remove");
+      removeBtn.onclick = () => run(removeBtn, async () => {
+        if (!confirm(`Remove the radar for ${pr.product_name}? Items already found stay in the list.`)) return;
+        await api("DELETE", orgPath(`/opportunities/profiles/${pr.id}`));
+        refreshView();
+      }, "Radar removed");
+      const s = pr.last_run_summary;
+      return h("div", { class: "radar-row" },
+        h("div", null,
+          h("strong", null, pr.product_name || "Product"), " ", pr.active ? badge("ACTIVE", "Daily") : badge("PAUSED", "Paused"),
+          h("div", { class: "muted small" }, `${pr.keywords.slice(0, 6).join(", ")}${pr.keywords.length > 6 ? ` +${pr.keywords.length - 6}` : ""}`),
+          h("div", { class: "muted small" }, [pr.countries.join(", ") || "All countries", pr.sources.map((x) => (x === "AI_WEB" ? "AI web" : "World Bank")).join(" + "), `min fit ${pr.min_score}`].join(" · ")),
+          h("div", { class: "muted small" }, pr.last_run_at ? `Last run ${fmtDate(pr.last_run_at)}: ${s?.added ?? 0} new of ${s?.found ?? 0}${s?.notes?.length ? `. ${s.notes.join(" ")}` : ""}` : "Not run yet."),
+        ),
+        h("div", { class: "row" }, runBtn, editBtn, removeBtn),
+      );
+    });
+
+    const statusSel = select([{ value: "OPEN", label: "Open (not dismissed or closed)" }, { value: "ALL", label: "All" }, ...Object.entries(OPP_STATUS).map(([value, label]) => ({ value, label }))], { value: filters.status, "aria-label": "Status" });
+    statusSel.onchange = () => setFilter("status", statusSel.value);
+    const kindSel = select([{ value: "", label: "Tenders and signals" }, { value: "TENDER", label: "Tenders" }, { value: "SIGNAL", label: "Buying signals" }], { value: filters.kind, "aria-label": "Kind" });
+    kindSel.onchange = () => setFilter("kind", kindSel.value);
+    const productSel = select([{ value: "", label: "All products" }, ...products.map((p) => ({ value: p.id, label: p.name }))], { value: filters.product, "aria-label": "Product" });
+    productSel.onchange = () => setFilter("product", productSel.value);
+    const search = input({ type: "search", value: filters.q, placeholder: "Search title or buyer", "aria-label": "Search" });
+    search.onchange = () => setFilter("q", search.value.trim());
+
+    const quick = (o, next, label) => {
+      const b = h("button", { class: "btn small", disabled: !writable }, label);
+      b.onclick = (e) => { e.stopPropagation(); run(b, async () => { await patch(`/opportunities/${o.id}`, { status: next }); refreshView(); }, `${OPP_STATUS[next]}`); };
+      return b;
+    };
+    const columns = [
+      { label: "Fit", render: (o) => h("span", { class: `fit-score ${o.fit_score >= 80 ? "high" : o.fit_score >= 60 ? "mid" : "low"}` }, String(o.fit_score)) },
+      { label: "Opportunity", render: (o) => h("div", null,
+          h("strong", null, o.title),
+          h("div", { class: "muted small" }, [o.kind === "TENDER" ? "Tender" : "Signal", o.buyer_name, o.country].filter(Boolean).join(" · ")),
+          o.fit_reason ? h("div", { class: "muted small" }, o.fit_reason) : null) },
+      { label: "Deadline", render: (o) => {
+          const left = daysLeft(o.deadline_at);
+          if (left === null) return h("span", { class: "muted small" }, "—");
+          return h("div", { class: "small" }, new Date(o.deadline_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }),
+            h("div", { class: left <= 7 ? "error-text" : "muted" }, left > 0 ? `${left} days left` : left === 0 ? "Today" : "Closed"));
+        } },
+      { label: "Status", render: (o) => badge(o.status, OPP_STATUS[o.status]) },
+      { label: "", render: (o) => {
+          const actions = [];
+          if (o.url && /^https?:\/\//.test(o.url)) actions.push(h("a", { class: "btn small", href: o.url, target: "_blank", rel: "noopener noreferrer", onclick: (e) => e.stopPropagation() }, "Source"));
+          if (o.status === "NEW") actions.push(quick(o, "WATCHING", "Watch"), quick(o, "PURSUING", "Pursue"), quick(o, "DISMISSED", "Dismiss"));
+          if (o.kind === "SIGNAL" && !o.organization_company_id) {
+            const add = h("button", { class: "btn small", disabled: !writable }, "Add to companies");
+            add.onclick = (e) => { e.stopPropagation(); openAddBuyer(o, refreshView); };
+            actions.push(add);
+          } else if (o.organization_company_id) {
+            actions.push(h("a", { class: "btn small", href: `#/companies/${o.organization_company_id}`, onclick: (e) => e.stopPropagation() }, "Company"));
+          }
+          return h("div", { class: "row" }, actions);
+        } },
+    ];
+
+    return h("div", null,
+      pageHead("Opportunities", "Open tenders and buying signals that match your products, collected daily from public sources. Tenders are for bidding; signals can become companies to contact.", [addBtn]),
+      h("div", { class: "card" },
+        h("div", { class: "card-head" }, h("h2", null, "Radars")),
+        profiles.length ? h("div", { class: "radar-list" }, profileRows)
+          : h("div", { class: "empty" }, products.length ? "Set up a radar for a product: pick search words and countries, then run it." : "Add a product first; each radar searches for one product."),
+      ),
+      h("div", { class: "card" },
+        h("div", { class: "filters row" }, statusSel, kindSel, productSel, search),
+        table(columns, items, { onRowClick: (o) => openOpportunity(o, products, refreshView), empty: profiles.length ? "Nothing matches yet. Run a radar, or lower its minimum fit score." : "Results appear here once a radar has run." }),
+      ),
     );
   }
 

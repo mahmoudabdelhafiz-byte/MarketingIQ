@@ -168,7 +168,7 @@ fi
 # The campaign agent's background job (advances agent runs, sends approved emails on time).
 # Added once; existing cron lines are left as they are.
 # Background jobs: the campaign agent (every 5 min), reply detection (every 10 min) and
-# follow-ups (every 15 min). Each is added once; existing cron lines are left as they are.
+# follow-ups (every 15 min), and the opportunity radar (hourly check; each profile runs daily). Each is added once; existing cron lines are left as they are.
 cron_note=""
 if command -v crontab >/dev/null 2>&1; then
   mkdir -p "$HOME/logs"
@@ -180,7 +180,8 @@ if command -v crontab >/dev/null 2>&1; then
   failed=""
   for spec in "*/5 * * * *|run_campaign_agent|miq-agent" \
               "*/10 * * * *|run_mailbox_engagement|miq-mailbox" \
-              "*/15 * * * *|run_follow_ups|miq-follow-ups"; do
+              "*/15 * * * *|run_follow_ups|miq-follow-ups" \
+              "17 * * * *|run_opportunity_radar|miq-radar"; do
     schedule=${spec%%|*}; rest=${spec#*|}; job=${rest%%|*}; log=${rest#*|}
     current_cron=$(crontab -l 2>/dev/null || true)
     if printf '%s\n' "$current_cron" | grep -q "marketingiq.jobs.$job"; then
