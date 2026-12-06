@@ -425,6 +425,42 @@ class OpportunityService:
         self.session.flush()
         return row
 
+    def companies_for_agent(
+        self, opportunity_ids: list[str], domains: dict[str, str] | None = None
+    ) -> tuple[str, list[dict[str, Any]]]:
+        """Buying signals made ready for a campaign-agent run: (product_id, companies).
+
+        Each signal's buyer is added to companies if it isn't yet. All signals must be for the
+        same product, because one run drafts for one product.
+        """
+        require_permission(self.tenant, Permission.WRITE_CATALOG)
+        rows = [self._opportunity(oid) for oid in dict.fromkeys(opportunity_ids)]
+        if not rows:
+            raise ConflictError("OPPORTUNITY_NONE_SELECTED")
+        products = {row.product_id for row in rows}
+        if len(products) != 1 or None in products:
+            raise ConflictError("OPPORTUNITY_MIXED_PRODUCTS")
+        companies = []
+        for row in rows:
+            if row.kind == OpportunityKind.TENDER.value:
+                raise ConflictError("OPPORTUNITY_TENDER_NOT_FOR_OUTREACH")
+            if not row.organization_company_id:
+                self.add_to_companies(row.id, (domains or {}).get(row.id))
+            elif row.status == OpportunityStatus.NEW.value:
+                row.status = OpportunityStatus.PURSUING.value
+            companies.append(
+                {
+                    "relationship_id": row.organization_company_id,
+                    "company": row.buyer_name or row.buyer_domain,
+                    "domain": row.buyer_domain,
+                    "found_because": f"Opportunity radar: {row.title}"
+                    + (f" ({row.fit_reason})" if row.fit_reason else ""),
+                    "source_urls": [row.url] if row.url else [],
+                }
+            )
+        self.session.flush()
+        return products.pop(), companies
+
     # ------------------------------------------------------------------ helpers
 
     def _log_ai(self, entity_id: str, metadata: dict[str, Any]) -> AuditLog:

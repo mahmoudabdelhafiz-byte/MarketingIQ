@@ -171,6 +171,7 @@ def seed(session: Session, role=MembershipRole.ORGANIZATION_ADMIN):
         name="Yard tool",
         slug="yard-" + suffix,
         description="Truck appointment system for container terminals.",
+        value_proposition="Cuts truck waiting time at container terminal gates.",
     )
     session.add_all([org, admin, product])
     session.flush()
@@ -326,3 +327,52 @@ def test_api_profiles_and_list(platform, monkeypatch):  # noqa: F811
     assert dismissed.json()["status"] == "DISMISSED"
     assert client.get(base + "?kind=TENDER", headers=owner).json() == []
     assert len(client.get(base + "?status=ALL", headers=owner).json()) == 2
+    signal = client.get(base + "?kind=SIGNAL", headers=owner).json()[0]
+    agent_base = f"/api/v1/organizations/{platform['home_id']}/agent/runs/from-opportunities"
+    no_pitch = client.post(agent_base, json={"opportunity_ids": [signal["id"]]}, headers=owner)
+    # The product has no value proposition yet, so the agent can't write emails for it.
+    assert no_pitch.status_code == 409
+    assert no_pitch.json()["detail"] == "CAMPAIGN_DRAFT_VALUE_PROPOSITION_REQUIRED"
+    with Session(platform["engine"]) as session:
+        session.get(Product, product_id).value_proposition = "Faster gates."
+        session.commit()
+    started = client.post(agent_base, json={"opportunity_ids": [signal["id"]]}, headers=owner)
+    assert started.status_code == 201, started.text
+    assert started.json()["target_count"] == 1
+
+
+def test_signals_start_an_agent_run_without_its_own_search(session):
+    from marketingiq.application.campaign_agent import CampaignAgentService, discovery_rounds_for
+
+    org, admin, product, tenant = seed(session)
+    second = FoundOpportunity(
+        source="AI_WEB", kind="SIGNAL", title="Dry port expansion in Riyadh",
+        url="https://news.test/c", buyer_name="Dry Port Co", fit_score=80,
+    )
+    svc = OpportunityService(
+        session, tenant, sources=Sources(FakeSource([TENDER]), FakeSource([SIGNAL, second])),
+        clock=lambda: NOW,
+    )
+    profile = svc.save_profile(product.id, {"keywords": ["truck appointment"]})
+    svc.run_profile(profile.id)
+    rows = {r.title: r for r in svc.list()}
+    tender, signal, other = rows[TENDER.title], rows[SIGNAL.title], rows[second.title]
+
+    with pytest.raises(ConflictError, match="OPPORTUNITY_TENDER_NOT_FOR_OUTREACH"):
+        svc.companies_for_agent([tender.id])
+    with pytest.raises(ConflictError, match="OPPORTUNITY_DOMAIN_REQUIRED"):
+        svc.companies_for_agent([signal.id, other.id])
+    product_id, companies = svc.companies_for_agent(
+        [signal.id, other.id, signal.id], {other.id: "dryport.test"}
+    )
+    assert product_id == product.id and len(companies) == 2
+    assert companies[0]["source_urls"] == ["https://news.test/a"]
+    assert companies[0]["found_because"].startswith("Opportunity radar: New container terminal")
+    assert signal.status == "PURSUING" and other.buyer_domain == "dryport.test"
+
+    agent = CampaignAgentService(session, tenant, deps=None, now=NOW)
+    run = agent.start_with_companies(product_id, companies)
+    assert run.target_count == 2 and run.credit_budget == 26
+    assert run.discovery_rounds == discovery_rounds_for(2)
+    assert [i["domain"] for i in run.items] == ["terminal.test", "dryport.test"]
+    assert all(i["status"] == "QUEUED" for i in run.items)

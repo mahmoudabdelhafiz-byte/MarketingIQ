@@ -30,6 +30,7 @@
     OPPORTUNITY_SOURCES_REQUIRED: "Choose at least one place to look.",
     OPPORTUNITY_TENDER_NOT_FOR_OUTREACH: "Tenders are answered through the buyer's official channel, not by outreach.",
     OPPORTUNITY_DOMAIN_REQUIRED: "Enter the buyer's website to add it to companies.",
+    OPPORTUNITY_MIXED_PRODUCTS: "Send signals for one product at a time; one agent run drafts for one product.",
     OUTBOUND_DRAFT_NOT_APPROVED: "Approve the draft before sending it.",
     OUTBOUND_DRAFT_ALREADY_SENT: "This draft has already been sent.",
     OUTBOUND_RECIPIENT_SUPPRESSED: "This recipient is on the suppression list (unsubscribed or blocked).",
@@ -3443,7 +3444,7 @@
       o.summary ? h("p", { class: "small" }, o.summary) : null,
       h("p", { class: "small" }, h("strong", null, `Fit ${o.fit_score}: `), o.fit_reason || ""),
       o.url && /^https?:\/\//.test(o.url) ? h("p", null, h("a", { href: o.url, target: "_blank", rel: "noopener noreferrer" }, "Open the source page")) : null,
-      o.kind === "TENDER" ? h("p", { class: "muted small" }, "Tenders are answered through the buyer's official channel, so they are not sent to the campaign agent.") : null,
+      o.kind === "TENDER" ? h("p", { class: "muted small" }, "Tenders are answered through the buyer's official channel, so they are not sent to the campaign agent.") : h("p", { class: "muted small" }, "Use “Send to agent” in the list to have the campaign agent research this buyer and draft an email for your approval."),
       field("Status", status),
       field("Notes", notes),
     ], {
@@ -3467,6 +3468,35 @@
         toast("Added to companies");
         after();
       },
+    });
+  }
+
+  function sendSignalsToAgent(signals, button) {
+    const missing = signals.filter((o) => !o.buyer_domain && !o.organization_company_id);
+    const go = async (domains) => {
+      const runInfo = await post("/agent/runs/from-opportunities", { opportunity_ids: signals.map((o) => o.id), domains });
+      toast("The agent is on it. Each draft waits for your approval.");
+      location.hash = `#/agent/${runInfo.id}`;
+    };
+    if (missing.length) {
+      const inputs = missing.map((o) => [o, input({ value: "", placeholder: "buyer-website.com", maxlength: 255 })]);
+      modal("Buyer websites needed", [
+        h("p", { class: "muted small" }, "The agent starts from each buyer's own website. Add the ones the radar couldn't find."),
+        inputs.map(([o, el]) => field(o.buyer_name || o.title, el)),
+      ], {
+        submitLabel: "Send to agent",
+        onSubmit: async () => {
+          const domains = {};
+          inputs.forEach(([o, el]) => { if (el.value.trim()) domains[o.id] = el.value.trim(); });
+          await go(domains);
+        },
+      });
+      return;
+    }
+    const names = signals.map((o) => o.buyer_name || o.buyer_domain).filter(Boolean);
+    run(button, async () => {
+      if (!confirm(`Send ${signals.length === 1 ? names[0] || "this buyer" : `${signals.length} buyers`} to the campaign agent? It researches each one, finds a decision maker and drafts an email. Nothing is sent until you approve it.`)) return;
+      await go({});
     });
   }
 
@@ -3531,6 +3561,12 @@
     const search = input({ type: "search", value: filters.q, placeholder: "Search title or buyer", "aria-label": "Search" });
     search.onchange = () => setFilter("q", search.value.trim());
 
+    // One run drafts for one product, so the bulk button needs a product chosen in the filter.
+    const newSignals = items.filter((o) => o.kind === "SIGNAL" && o.status === "NEW" && (!filters.product || o.product_id === filters.product));
+    const bulkAgent = filters.product && newSignals.length > 1
+      ? h("button", { class: "btn small primary", disabled: !writable }, `Send ${newSignals.length} new signals to agent`)
+      : null;
+    if (bulkAgent) bulkAgent.onclick = () => sendSignalsToAgent(newSignals.slice(0, 50), bulkAgent);
     const quick = (o, next, label) => {
       const b = h("button", { class: "btn small", disabled: !writable }, label);
       b.onclick = (e) => { e.stopPropagation(); run(b, async () => { await patch(`/opportunities/${o.id}`, { status: next }); refreshView(); }, `${OPP_STATUS[next]}`); };
@@ -3553,6 +3589,11 @@
           const actions = [];
           if (o.url && /^https?:\/\//.test(o.url)) actions.push(h("a", { class: "btn small", href: o.url, target: "_blank", rel: "noopener noreferrer", onclick: (e) => e.stopPropagation() }, "Source"));
           if (o.status === "NEW") actions.push(quick(o, "WATCHING", "Watch"), quick(o, "PURSUING", "Pursue"), quick(o, "DISMISSED", "Dismiss"));
+          if (o.kind === "SIGNAL" && o.status !== "DISMISSED") {
+            const agentBtn = h("button", { class: "btn small primary", disabled: !writable }, "Send to agent");
+            agentBtn.onclick = (e) => { e.stopPropagation(); sendSignalsToAgent([o], agentBtn); };
+            actions.push(agentBtn);
+          }
           if (o.kind === "SIGNAL" && !o.organization_company_id) {
             const add = h("button", { class: "btn small", disabled: !writable }, "Add to companies");
             add.onclick = (e) => { e.stopPropagation(); openAddBuyer(o, refreshView); };
@@ -3565,14 +3606,14 @@
     ];
 
     return h("div", null,
-      pageHead("Opportunities", "Open tenders and buying signals that match your products, collected daily from public sources. Tenders are for bidding; signals can become companies to contact.", [addBtn]),
+      pageHead("Opportunities", "Open tenders and buying signals that match your products, collected daily from public sources. Tenders are for bidding; signals can go to the campaign agent, which drafts emails for your approval.", [addBtn]),
       h("div", { class: "card" },
         h("div", { class: "card-head" }, h("h2", null, "Radars")),
         profiles.length ? h("div", { class: "radar-list" }, profileRows)
           : h("div", { class: "empty" }, products.length ? "Set up a radar for a product: pick search words and countries, then run it." : "Add a product first; each radar searches for one product."),
       ),
       h("div", { class: "card" },
-        h("div", { class: "filters row" }, statusSel, kindSel, productSel, search),
+        h("div", { class: "filters row" }, statusSel, kindSel, productSel, search, bulkAgent),
         table(columns, items, { onRowClick: (o) => openOpportunity(o, products, refreshView), empty: profiles.length ? "Nothing matches yet. Run a radar, or lower its minimum fit score." : "Results appear here once a radar has run." }),
       ),
     );

@@ -31,6 +31,13 @@ class StartRequest(BaseModel):
     credit_budget: int | None = Field(default=None, ge=0, le=1000)
 
 
+class FromOpportunitiesRequest(BaseModel):
+    opportunity_ids: list[str] = Field(min_length=1, max_length=50)
+    # Buyer website per opportunity id, for signals whose website wasn't found.
+    domains: dict[str, str] | None = None
+    credit_budget: int | None = Field(default=None, ge=0, le=1000)
+
+
 class ApproveRequest(BaseModel):
     subject: str | None = Field(default=None, max_length=255)
     body: str | None = Field(default=None, max_length=20000)
@@ -125,6 +132,20 @@ def register_agent_routes(
             count=body.count,
             countries=body.countries,
             credit_budget=body.credit_budget,
+        )
+        return run_output(run)
+
+    @app.post(base + "/runs/from-opportunities", status_code=201)
+    def start_from_opportunities(
+        body: FromOpportunitiesRequest, svc: Agent, context: Tenant, db: DB
+    ):
+        from marketingiq.application.opportunities import OpportunityService
+
+        product_id, companies = OpportunityService(db, context).companies_for_agent(
+            body.opportunity_ids, body.domains
+        )
+        run = svc.start_with_companies(
+            product_id, companies, credit_budget=body.credit_budget
         )
         return run_output(run)
 

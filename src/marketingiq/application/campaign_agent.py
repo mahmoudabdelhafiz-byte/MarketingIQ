@@ -224,6 +224,82 @@ class CampaignAgentService:
         self._audit("agent.run.started", run, {"target": target, "budget": credit_budget})
         return run
 
+    def start_with_companies(
+        self,
+        product_id: str,
+        companies: list[dict[str, Any]],
+        *,
+        instruction: str | None = None,
+        credit_budget: int | None = None,
+    ) -> AgentRun:
+        """A run on companies chosen in advance (for example buying signals from the radar).
+
+        The agent skips its own company search and goes straight to research, decision makers
+        and drafts. Each company dict needs relationship_id, company and domain; found_because
+        and source_urls show why it was picked.
+        """
+        for permission in (
+            Permission.IMPORT_COMPANIES,
+            Permission.RUN_PUBLIC_RESEARCH,
+            Permission.GENERATE_CAMPAIGN_DRAFT,
+        ):
+            require_permission(self.tenant, permission)
+        product = self._product(product_id)
+        if not (product.value_proposition or "").strip():
+            raise ConflictError("CAMPAIGN_DRAFT_VALUE_PROPOSITION_REQUIRED")
+        unique: dict[str, dict[str, Any]] = {}
+        for company in companies:
+            unique.setdefault(company["relationship_id"], company)
+        target = len(unique)
+        if not 1 <= target <= MAX_TARGET:
+            raise ConflictError("AGENT_COUNT_OUT_OF_RANGE")
+        if credit_budget is None:
+            credit_budget = min(target * CREDITS_PER_COMPANY, MAX_CREDIT_BUDGET)
+        if credit_budget:
+            require_permission(self.tenant, Permission.SPEND_PROVIDER_CREDITS)
+        if not 0 <= credit_budget <= MAX_CREDIT_BUDGET:
+            raise ConflictError("AGENT_BUDGET_OUT_OF_RANGE")
+        items = [
+            {
+                "relationship_id": rel_id,
+                "company": c.get("company") or c.get("domain"),
+                "domain": c.get("domain"),
+                "found_because": (c.get("found_because") or "")[:500],
+                "source_urls": [u for u in (c.get("source_urls") or []) if u][:5],
+                "status": AgentItemStatus.QUEUED,
+                "note": None,
+            }
+            for rel_id, c in unique.items()
+        ]
+        run = AgentRun(
+            organization_id=self.tenant.organization_id,
+            created_by_user_id=self.tenant.actor_user_id,
+            product_id=product.id,
+            instruction=(instruction or "").strip()[:2000]
+            or f"Contact {target} companies picked by the opportunity radar",
+            target_count=target,
+            countries=[],
+            credit_budget=credit_budget,
+            credits_used=0,
+            # Companies are given, so the agent never runs its own search.
+            discovery_rounds=discovery_rounds_for(target),
+            status=AgentRunStatus.RUNNING,
+            items=items,
+            events=[],
+        )
+        self.session.add(run)
+        self.session.flush()
+        self._event(
+            run,
+            "start",
+            f"Work on {target} chosen compan{'y' if target == 1 else 'ies'} for {product.name}; "
+            f"up to {credit_budget} paid credits.",
+        )
+        self._audit(
+            "agent.run.started", run, {"target": target, "budget": credit_budget, "given": True}
+        )
+        return run
+
     def list(self, limit: int = 20) -> list[AgentRun]:
         require_permission(self.tenant, Permission.READ)
         return list(
