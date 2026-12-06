@@ -146,7 +146,10 @@ def test_ai_search_keeps_only_items_backed_by_retrieved_pages():
     outcome = search.search(profile, NOW)
     assert [i.title for i in outcome.items] == ["TAS for Jeddah terminal"]
     assert outcome.items[0].fit_score == 92 and outcome.searches == 1
-    assert "dropped" in outcome.notes[0]
+    assert outcome.notes[0] == (
+        "AI search: 3 item(s) left out (1 already closed, 1 outside the chosen countries, "
+        "1 without a page the search opened)."
+    )
     assert sent[0]["tools"] == [{"type": "web_search"}]
     assert "truck appointment" in sent[0]["input"]
 
@@ -376,3 +379,15 @@ def test_signals_start_an_agent_run_without_its_own_search(session):
     assert run.discovery_rounds == discovery_rounds_for(2)
     assert [i["domain"] for i in run.items] == ["terminal.test", "dryport.test"]
     assert all(i["status"] == "QUEUED" for i in run.items)
+
+
+def test_cited_links_match_retrieved_pages_despite_tracking_and_slashes():
+    from marketingiq.infrastructure.opportunity_sources import country_matches, url_keys
+
+    retrieved = url_keys("https://www.mawani.test/en/news/new-terminal/")
+    assert url_keys("https://mawani.test/en/news/new-terminal?utm_source=openai") & retrieved
+    assert not (url_keys("https://mawani.test/en/news/other") & retrieved)
+    assert country_matches("Kingdom of Saudi Arabia (KSA), Jeddah", ["SA"])
+    assert country_matches("Dubai", ["AE"]) and country_matches("مصر", ["EG"])
+    assert country_matches("GCC", ["SA", "EG"]) and not country_matches("GCC", ["EG"])
+    assert not country_matches("Brazil", ["SA"])
