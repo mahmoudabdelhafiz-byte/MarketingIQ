@@ -68,7 +68,9 @@ def test_every_prompt_file_is_locked_and_loads():
             prompt = load_prompt(prompt_id, version)
             assert prompt.ref.startswith(f"{prompt_id}@v{version}#")
             assert prompt.system and prompt.rules
-            assert "MIT" in prompt.header.get("derived_from", "") or prompt_id == "llms-txt"
+            origin = prompt.header.get("derived_from", "")
+            # Adapted prompts must name their MIT source; prompts written here say "original".
+            assert "MIT" in origin or origin.startswith("original") or prompt_id == "llms-txt"
 
 
 def test_prompt_notice_keeps_mit_licence():

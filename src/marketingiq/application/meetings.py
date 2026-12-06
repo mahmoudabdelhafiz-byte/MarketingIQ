@@ -198,12 +198,22 @@ class SignedLinks:
             algorithm="HS256",
         )
 
-    def parse_oauth_state(self, token: str) -> tuple[str, str, str]:
+    def parse_oauth_state(
+        self, token: str, now: datetime | None = None
+    ) -> tuple[str, str, str]:
         try:
-            data = jwt.decode(token, self.secret, algorithms=["HS256"])
+            # Expiry is checked against ``now`` (the planner's clock), not the library's clock.
+            data = jwt.decode(
+                token, self.secret, algorithms=["HS256"], options={"verify_exp": False}
+            )
         except jwt.PyJWTError:
             raise ConflictError("CALENDAR_LINK_EXPIRED") from None
-        if data.get("p") != STATE_PURPOSE:
+        moment = now or datetime.now(UTC)
+        try:
+            expires = int(data.get("exp"))
+        except (TypeError, ValueError):
+            raise ConflictError("CALENDAR_LINK_EXPIRED") from None
+        if data.get("p") != STATE_PURPOSE or moment.timestamp() > expires:
             raise ConflictError("CALENDAR_LINK_EXPIRED")
         return str(data["o"]), str(data["u"]), str(data["c"])
 
@@ -741,7 +751,7 @@ def finish_calendar_connect(
     state: str,
 ) -> str:
     """OAuth callback: store the user's calendar connection. Returns the organization id."""
-    organization_id, user_id, chosen = links.parse_oauth_state(state)
+    organization_id, user_id, chosen = links.parse_oauth_state(state, planner.now)
     if chosen.lower() != provider.lower():
         raise ConflictError("CALENDAR_LINK_EXPIRED")
     membership = session.scalar(

@@ -1624,3 +1624,29 @@ body.public {
 .key-list { display: grid; gap: 10px; }
 .key-row { padding: 10px 0; border-top: 1px solid rgba(14, 34, 64, .08); gap: 12px; flex-wrap: wrap; }
 .row.between { justify-content: space-between; }
+
+/* Opportunity radar */
+.radar-list { display: grid; gap: 0; }
+.radar-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.radar-row:first-child { border-top: 0; padding-top: 0; }
+.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 4px 12px; }
+.fit-score {
+  display: inline-block;
+  min-width: 2.4em;
+  padding: 2px 6px;
+  border-radius: 6px;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.fit-score.high { background: var(--good-soft); color: var(--good); }
+.fit-score.mid { background: var(--signal-soft); color: var(--warn); }
+.fit-score.low { background: var(--surface-2); color: var(--muted); }
+@media (max-width: 720px) { .radar-row { flex-direction: column; } }
