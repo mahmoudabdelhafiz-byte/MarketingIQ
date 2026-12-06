@@ -79,6 +79,13 @@ COUNTRY_WORDS: dict[str, tuple[str, ...]] = {
     "TZ": ("tanzania", "dar es salaam"),
     "NG": ("nigeria", "lagos"),
 }
+COUNTRY_NAMES = {
+    "EG": "Egypt", "SA": "Saudi Arabia", "AE": "United Arab Emirates", "QA": "Qatar",
+    "KW": "Kuwait", "OM": "Oman", "BH": "Bahrain", "JO": "Jordan", "IQ": "Iraq",
+    "MA": "Morocco", "TN": "Tunisia", "DZ": "Algeria", "LY": "Libya", "LB": "Lebanon",
+    "YE": "Yemen", "DJ": "Djibouti", "SD": "Sudan", "PK": "Pakistan", "IN": "India",
+    "KE": "Kenya", "TZ": "Tanzania", "NG": "Nigeria",
+}
 REGION_WORDS = ("middle east", "mena", "gcc", "gulf", "arab", "الخليج", "الشرق الأوسط")
 
 
@@ -302,7 +309,8 @@ def build_opportunity_prompt(profile: SellerProfile, today: date, max_items: int
         "seller_offer": {"product": profile.product_name, "description": profile.offer[:1500]},
         "keywords": list(profile.keywords)[:30],
         "exclude_words": list(profile.exclude_keywords)[:30],
-        "countries": list(profile.countries)[:15],
+        # Full names: a bare "SA" reads as South Africa as easily as Saudi Arabia.
+        "countries": [COUNTRY_NAMES.get(c.upper(), c) for c in profile.countries][:15],
     }
     rules = "\n".join(f"- {rule}" for rule in _PROMPT.rules)
     return (
