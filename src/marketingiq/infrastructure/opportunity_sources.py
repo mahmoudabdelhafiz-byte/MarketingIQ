@@ -20,6 +20,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
@@ -54,30 +55,31 @@ _TAGS = re.compile(r"<[^>]+>")
 
 # ISO code -> words that appear in World Bank country names (and in page text).
 COUNTRY_WORDS: dict[str, tuple[str, ...]] = {
-    "EG": ("egypt",),
-    "SA": ("saudi",),
-    "AE": ("united arab emirates", "uae"),
-    "QA": ("qatar",),
-    "KW": ("kuwait",),
-    "OM": ("oman",),
-    "BH": ("bahrain",),
-    "JO": ("jordan",),
-    "IQ": ("iraq",),
-    "MA": ("morocco",),
-    "TN": ("tunisia",),
-    "DZ": ("algeria",),
-    "LY": ("libya",),
-    "LB": ("lebanon",),
-    "YE": ("yemen",),
-    "DJ": ("djibouti",),
-    "SD": ("sudan",),
-    "PK": ("pakistan",),
+    "EG": ("egypt", "cairo", "alexandria", "sokhna", "port said", "damietta", "مصر"),
+    "SA": ("saudi", "ksa", "riyadh", "jeddah", "dammam", "jubail", "yanbu", "السعودية"),
+    "AE": ("united arab emirates", "uae", "emirates", "dubai", "abu dhabi", "sharjah",
+           "jebel ali", "fujairah", "الإمارات"),
+    "QA": ("qatar", "doha", "hamad port", "قطر"),
+    "KW": ("kuwait", "الكويت"),
+    "OM": ("oman", "muscat", "sohar", "salalah", "duqm", "عمان"),
+    "BH": ("bahrain", "manama", "khalifa bin salman", "البحرين"),
+    "JO": ("jordan", "aqaba", "الأردن"),
+    "IQ": ("iraq", "basra", "umm qasr", "العراق"),
+    "MA": ("morocco", "tanger", "casablanca", "المغرب"),
+    "TN": ("tunisia", "تونس"),
+    "DZ": ("algeria", "الجزائر"),
+    "LY": ("libya", "ليبيا"),
+    "LB": ("lebanon", "beirut", "لبنان"),
+    "YE": ("yemen", "aden", "اليمن"),
+    "DJ": ("djibouti", "جيبوتي"),
+    "SD": ("sudan", "port sudan", "السودان"),
+    "PK": ("pakistan", "karachi"),
     "IN": ("india",),
-    "KE": ("kenya",),
-    "TZ": ("tanzania",),
-    "NG": ("nigeria",),
+    "KE": ("kenya", "mombasa"),
+    "TZ": ("tanzania", "dar es salaam"),
+    "NG": ("nigeria", "lagos"),
 }
-REGION_WORDS = ("middle east", "mena", "western asia", "gulf")
+REGION_WORDS = ("middle east", "mena", "gcc", "gulf", "arab", "الخليج", "الشرق الأوسط")
 
 
 @dataclass(frozen=True)
@@ -128,7 +130,35 @@ def country_matches(text: str | None, countries: Sequence[str]) -> bool:
         words = COUNTRY_WORDS.get(code.upper(), (code.lower(),))
         if any(word in value for word in words):
             return True
-    return False
+    # "GCC" or "Middle East" names no single country; keep it when Gulf countries were chosen.
+    gulf = {"SA", "AE", "QA", "KW", "OM", "BH"}
+    return bool(gulf & {c.upper() for c in countries}) and any(w in value for w in REGION_WORDS)
+
+
+_TRACKING = ("utm_", "fbclid", "gclid", "ref", "source")
+
+
+def url_keys(value: str) -> set[str]:
+    """Forms of a URL to compare a cited page with the pages search retrieved.
+
+    Search tools add tracking parameters (``?utm_source=openai``) to cited links, and pages
+    are reached with or without a trailing slash or query, so both a cleaned full form and a
+    path-only form are compared.
+    """
+    normal = normalize_source_url(value)
+    if not normal:
+        return set()
+    parts = urlsplit(normal)
+    query = "&".join(
+        pair
+        for pair in parts.query.split("&")
+        if pair and not pair.lower().startswith(_TRACKING)
+    )
+    path = parts.path.rstrip("/")
+    return {
+        urlunsplit((parts.scheme, parts.netloc, path, query, "")),
+        urlunsplit((parts.scheme, parts.netloc, path, "", "")),
+    }
 
 
 def plain_text(value: Any, limit: int = 1200) -> str | None:
@@ -308,19 +338,21 @@ class AIOpportunitySearch:
             AIProviderName.DEEPSEEK: self._deepseek,
         }
         outcome, raw_items, retrieved = backends[self.settings.provider](prompt, profile)
-        allowed = {n for n in (normalize_source_url(u) for u in retrieved) if n}
-        dropped = 0
+        allowed: set[str] = set()
+        for url in retrieved:
+            allowed |= url_keys(url)
+        reasons: dict[str, int] = {}
         for entry in raw_items[:MAX_AI_ITEMS]:
-            item = self._item(entry, allowed, profile, now)
+            item, reason = self._item(entry, allowed, profile, now)
             if item is None:
-                dropped += 1
+                reasons[reason] = reasons.get(reason, 0) + 1
                 continue
             outcome.items.append(item)
-        if dropped:
-            outcome.notes.append(
-                f"AI search: {dropped} item(s) dropped (no retrieved page, closed, or outside "
-                "the chosen countries)."
-            )
+        if reasons:
+            detail = ", ".join(f"{count} {reason}" for reason, count in sorted(reasons.items()))
+            outcome.notes.append(f"AI search: {sum(reasons.values())} item(s) left out ({detail}).")
+        elif not raw_items:
+            outcome.notes.append("AI search found nothing current for these search words.")
         return outcome
 
     def _item(
@@ -329,40 +361,43 @@ class AIOpportunitySearch:
         allowed: set[str],
         profile: SellerProfile,
         now: datetime,
-    ) -> FoundOpportunity | None:
+    ) -> tuple[FoundOpportunity | None, str]:
         url = entry.get("url")
-        if not isinstance(url, str) or normalize_source_url(url) not in allowed:
-            return None
+        if not isinstance(url, str) or not (url_keys(url) & allowed):
+            return None, "without a page the search opened"
         title = plain_text(entry.get("title"), 500)
         if not title:
-            return None
+            return None, "without a title"
         kind = "TENDER" if str(entry.get("kind") or "").upper() == "TENDER" else "SIGNAL"
         deadline = parse_day(entry.get("deadline"))
         if kind == "TENDER" and deadline is not None and deadline.date() < now.date():
-            return None
+            return None, "already closed"
         country = plain_text(entry.get("country"), 80)
         if profile.countries and country and not country_matches(country, profile.countries):
-            return None
+            return None, "outside the chosen countries"
         domain = entry.get("buyer_domain")
         domain = domain.strip().lower()[:255] if isinstance(domain, str) and domain else None
         try:
             score = max(0, min(100, int(entry.get("fit_score"))))
         except (TypeError, ValueError):
             score = None
-        return FoundOpportunity(
-            source=self.key,
-            kind=kind,
-            title=title,
-            url=url.strip()[:2000],
-            buyer_name=plain_text(entry.get("buyer"), 255),
-            buyer_domain=domain,
-            country=country,
-            published_at=parse_day(entry.get("published")),
-            deadline_at=deadline,
-            value_text=plain_text(entry.get("value"), 120),
-            summary=plain_text(entry.get("summary"), 2000),
-            fit_score=score,
-            fit_reason=plain_text(entry.get("fit_reason"), 600),
+        return (
+            FoundOpportunity(
+                source=self.key,
+                kind=kind,
+                title=title,
+                url=url.strip()[:2000],
+                buyer_name=plain_text(entry.get("buyer"), 255),
+                buyer_domain=domain,
+                country=country,
+                published_at=parse_day(entry.get("published")),
+                deadline_at=deadline,
+                value_text=plain_text(entry.get("value"), 120),
+                summary=plain_text(entry.get("summary"), 2000),
+                fit_score=score,
+                fit_reason=plain_text(entry.get("fit_reason"), 600),
+            ),
+            "",
         )
 
     # -------------------------------------------------------------------------- backends
