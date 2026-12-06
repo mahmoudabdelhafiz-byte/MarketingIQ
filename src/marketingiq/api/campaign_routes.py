@@ -17,6 +17,7 @@ from marketingiq.api.discovery_routes import register_discovery_routes
 from marketingiq.api.learning_routes import register_learning_routes
 from marketingiq.api.media_routes import register_media_routes
 from marketingiq.api.meeting_routes import register_meeting_routes
+from marketingiq.api.opportunity_routes import register_opportunity_routes
 from marketingiq.api.orchestration_routes import register_orchestration_routes
 from marketingiq.api.outbound_routes import register_outbound_routes
 from marketingiq.api.pipeline_routes import register_pipeline_routes
@@ -184,6 +185,7 @@ def register_campaign_routes(
     register_signature_routes(app, prefix, tenant_dependency, session_dependency)
     register_meeting_routes(app, prefix, tenant_dependency, session_dependency)
     register_media_routes(app, prefix, tenant_dependency, session_dependency)
+    register_opportunity_routes(app, prefix, tenant_dependency, session_dependency)
 
 
 def _campaign_draft_output(item, svc: CampaignDraftService) -> dict[str, Any]:

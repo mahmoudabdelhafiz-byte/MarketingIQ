@@ -58,6 +58,7 @@ PRICE_FIELDS = (
 MAX_DAYS = 366
 EMAIL_CHECKERS = ("REOON", "ZEROBOUNCE")
 PLAYBOOK_AI_ACTION = "playbook.ai_assist"  # sequences.PLAYBOOK_AI_ACTION
+OPPORTUNITY_AI_ACTION = "opportunity_radar.ai_search"  # opportunities.OPPORTUNITY_AI_ACTION
 
 
 def _money(value: Decimal) -> float:
@@ -410,7 +411,12 @@ def measure_usage(session: Session, org: str, start: datetime, end: datetime) ->
         select(AuditLog.metadata_json).where(
             AuditLog.organization_id == org,
             AuditLog.action.in_(
-                (AI_SEARCH_ACTION, REPLY_SUGGESTION_ACTION, PLAYBOOK_AI_ACTION)
+                (
+                    AI_SEARCH_ACTION,
+                    REPLY_SUGGESTION_ACTION,
+                    PLAYBOOK_AI_ACTION,
+                    OPPORTUNITY_AI_ACTION,
+                )
             ),
             AuditLog.created_at >= start,
             AuditLog.created_at < end,
