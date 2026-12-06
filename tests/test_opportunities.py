@@ -152,6 +152,7 @@ def test_ai_search_keeps_only_items_backed_by_retrieved_pages():
     )
     assert sent[0]["tools"] == [{"type": "web_search"}]
     assert "truck appointment" in sent[0]["input"]
+    assert '"countries": ["Saudi Arabia"]' in sent[0]["input"]
 
 
 class FakeSource:
