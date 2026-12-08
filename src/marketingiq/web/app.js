@@ -3362,7 +3362,8 @@
   // Opportunity radar: open tenders and buying signals that match each product
 
   const OPP_STATUS = { NEW: "New", WATCHING: "Watching", PURSUING: "Pursuing", BID_SUBMITTED: "Bid submitted", WON: "Won", LOST: "Lost", DISMISSED: "Dismissed" };
-  const OPP_SOURCES = { WORLD_BANK: "World Bank notices", AI_WEB: "AI web search (portals and news)" };
+  const OPP_SOURCES = { TENDER_PORTALS: "Official tender portals (Etimad, Esnad, CAPT, Monaqasat…)", WORLD_BANK: "World Bank notices", AI_WEB: "AI web search (news and announcements)" };
+  const OPP_SOURCE_SHORT = { TENDER_PORTALS: "Tender portals", WORLD_BANK: "World Bank", AI_WEB: "AI web" };
   const OPP_COUNTRIES = [["SA", "Saudi Arabia"], ["EG", "Egypt"], ["AE", "UAE"], ["QA", "Qatar"], ["KW", "Kuwait"], ["OM", "Oman"], ["BH", "Bahrain"], ["JO", "Jordan"], ["IQ", "Iraq"], ["MA", "Morocco"], ["DJ", "Djibouti"]];
   const splitWords = (text) => text.split(/[\n,،]+/).map((w) => w.trim()).filter(Boolean);
 
@@ -3545,7 +3546,7 @@
         h("div", null,
           h("strong", null, pr.product_name || "Product"), " ", pr.active ? badge("ACTIVE", "Daily") : badge("PAUSED", "Paused"),
           h("div", { class: "muted small" }, `${pr.keywords.slice(0, 6).join(", ")}${pr.keywords.length > 6 ? ` +${pr.keywords.length - 6}` : ""}`),
-          h("div", { class: "muted small" }, [pr.countries.join(", ") || "All countries", pr.sources.map((x) => (x === "AI_WEB" ? "AI web" : "World Bank")).join(" + "), `min fit ${pr.min_score}`].join(" · ")),
+          h("div", { class: "muted small" }, [pr.countries.join(", ") || "All countries", pr.sources.map((x) => OPP_SOURCE_SHORT[x] || x).join(" + "), `min fit ${pr.min_score}`].join(" · ")),
           h("div", { class: "muted small" }, pr.last_run_at ? `Last run ${fmtDate(pr.last_run_at)}: ${s?.added ?? 0} new of ${s?.found ?? 0}${s?.notes?.length ? `. ${s.notes.join(" ")}` : ""}` : "Not run yet."),
         ),
         h("div", { class: "row" }, runBtn, editBtn, removeBtn),
@@ -3749,6 +3750,7 @@
     const folder = input({ value: v(b.imap_folder || "INBOX"), maxlength: 120 });
     const limit = input({ type: "number", min: 1, max: 200, value: v(b.daily_limit || 40) });
     const established = h("input", { type: "checkbox" });
+    const dkimSelector = input({ value: v(b.dkim_selector), maxlength: 63, placeholder: "Found automatically for Google, Microsoft and Zoho" });
     modal(box ? `Edit ${box.from_email}` : "Add a sending mailbox", [
       h("div", { class: "form-grid" }, field("From name", fromName), field("From email", fromEmail)),
       h("div", { class: "form-grid" }, field("SMTP server", smtpHost), field("Port", smtpPort)),
@@ -3762,6 +3764,7 @@
       h("div", { class: "form-grid" }, field("IMAP server", imapHost), field("Port", imapPort)),
       h("div", { class: "form-grid" }, field("Security", imapSecurity), field("Folder", folder)),
       h("div", { class: "form-grid" }, field("Login", imapUser), field("Password", imapPass)),
+      field("DKIM selector (optional)", dkimSelector, "Only if your provider uses a custom one, so the domain check can find your DKIM key."),
     ], {
       submitLabel: box ? "Save changes" : "Add mailbox",
       onSubmit: async () => {
@@ -3774,13 +3777,40 @@
           imap_username: imapUser.value.trim() || null, imap_password: imapPass.value || null,
           imap_folder: folder.value.trim() || null, daily_limit: Number(limit.value) || 40,
           established: established.checked,
+          dkim_selector: dkimSelector.value.trim() || null,
         };
-        if (box) await put(`/mailboxes/${box.id}`, body);
-        else await post("/mailboxes", body);
+        const saved = box ? await put(`/mailboxes/${box.id}`, body) : await post("/mailboxes", body);
+        // Check the domain's records right away; the result shows in the list.
+        try { await post(`/mailboxes/${saved.id}/domain-check`, {}); } catch (e) { /* shown as not checked */ }
         toast(box ? "Mailbox saved" : "Mailbox added. Send a test to check it.");
         onDone();
       },
     });
+  }
+
+  const HEALTH_STATUS = { pass: ["CONNECTED", "OK"], warn: ["RISKY", "Improve"], fail: ["FAILED", "Missing"], unknown: ["UNKNOWN", "Unknown"] };
+
+  function domainHealthModal(b, onDone) {
+    const result = b.domain_health;
+    const recheck = h("button", { class: "btn small", type: "button" }, "Check again");
+    const body = result
+      ? [
+          h("p", null, result.score != null ? h("strong", null, `Score ${result.score} / 100`) : null,
+            result.provider ? h("span", { class: "muted" }, ` · Sending through ${result.provider}`) : null),
+          h("div", { class: "health-list" }, result.checks.map((c) => h("div", { class: "health-row" },
+            h("div", { class: "row between" }, h("strong", null, c.label), badge(HEALTH_STATUS[c.status][0], HEALTH_STATUS[c.status][1])),
+            h("div", { class: "small muted" }, c.detail),
+            c.fix ? h("div", { class: "small health-fix" }, h("span", null, "Fix: "), h("code", null, c.fix)) : null))),
+          h("p", { class: "muted small" }, `Checked ${fmtDate(b.domain_checked_at)}. DNS changes can take up to a few hours to show.`),
+          recheck,
+        ]
+      : [h("p", null, "Not checked yet."), recheck];
+    const dialog = modal(`Domain health: ${result?.domain || b.from_email.split("@")[1]}`, body, { submitLabel: "Done", onSubmit: async () => {} });
+    recheck.onclick = () => run(recheck, async () => {
+      await post(`/mailboxes/${b.id}/domain-check`, {});
+      dialog.close();
+      onDone();
+    }, "Domain checked");
   }
 
   const TEST_WORDS = { OK: "works", LOGIN_FAILED: "login failed (check the login and password)", SERVER_UNREACHABLE: "server not reachable (check server, port and security)", REJECTED: "message rejected", NOT_CONFIGURED: "not set up", FOLDER_NOT_FOUND: "folder not found", PASSWORD_UNREADABLE: "password must be entered again" };
@@ -3865,9 +3895,16 @@
           { label: "Mailbox", render: (b) => h("div", null, h("strong", null, b.from_email), h("div", { class: "muted small" }, [b.from_name, b.reply_detection ? "reads replies" : "replies not read"].filter(Boolean).join(" · "))) },
           { label: "Per day", render: (b) => h("div", null, `${b.sent_today ?? 0} / ${b.today_limit}`, b.warming_up ? h("div", { class: "muted small" }, `Warming up to ${b.daily_limit}`) : null) },
           { label: "Status", render: status },
+          { label: "Domain", render: (b) => {
+              const r = b.domain_health;
+              const btn = h("button", { class: "btn small", disabled: !admin }, r ? (r.score != null ? `${r.score} / 100` : "See notes") : "Check");
+              btn.onclick = () => (r ? domainHealthModal(b, () => render()) : run(btn, async () => { await post(`/mailboxes/${b.id}/domain-check`, {}); render(); }, "Domain checked"));
+              const failing = r ? r.checks.filter((c) => c.status === "fail").map((c) => c.label.split(" ")[0]) : [];
+              return h("div", null, btn, failing.length ? h("div", { class: "small error-text" }, `Missing: ${failing.join(", ")}`) : null);
+            } },
           { label: "", render: actions },
         ], boxes) : null,
-        h("p", { class: "muted small" }, "New addresses start at 10 emails a day and add 5 a day until they reach their limit. A mailbox pauses itself if 8% or more of its recent emails bounce. Follow-ups always go out from the mailbox that sent the first email."),
+        h("p", { class: "muted small" }, "New addresses start at 10 emails a day and add 5 a day until they reach their limit. A mailbox pauses itself if 8% or more of its recent emails bounce. Follow-ups always go out from the mailbox that sent the first email. The domain score checks the DNS records (SPF, DKIM, DMARC, MX) that Gmail and Outlook look at before trusting your email."),
         !admin ? h("p", { class: "muted small" }, "Only organization admins can change mailboxes and data keys.") : null,
       ),
       dataKeysCard(keys, admin),

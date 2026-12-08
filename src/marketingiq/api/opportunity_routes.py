@@ -24,7 +24,9 @@ class ProfileRequest(BaseModel):
     keywords: list[str] = Field(default_factory=list, max_length=40)
     exclude_keywords: list[str] = Field(default_factory=list, max_length=40)
     countries: list[str] = Field(default_factory=list, max_length=20)
-    sources: list[Literal["WORLD_BANK", "AI_WEB"]] = Field(default_factory=list, max_length=5)
+    sources: list[Literal["WORLD_BANK", "AI_WEB", "TENDER_PORTALS"]] = Field(
+        default_factory=list, max_length=5
+    )
     min_score: int = Field(default=60, ge=0, le=100)
     active: bool = True
     digest: bool = True

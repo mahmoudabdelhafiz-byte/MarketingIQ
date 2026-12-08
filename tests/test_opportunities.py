@@ -156,14 +156,16 @@ def test_ai_search_keeps_only_items_backed_by_retrieved_pages():
 
 
 class FakeSource:
-    def __init__(self, items, configured=True):
+    def __init__(self, items, configured=True, portal_items=()):
         self.items = items
+        self.portal_items = portal_items
         self.configured = configured
         self.calls = 0
 
-    def search(self, *args):
+    def search(self, *args, portals=False):
         self.calls += 1
-        return SearchOutcome(list(self.items), [], 2, 100, 50)
+        items = self.portal_items if portals else self.items
+        return SearchOutcome(list(items), [], 2, 100, 50)
 
 
 def seed(session: Session, role=MembershipRole.ORGANIZATION_ADMIN):
@@ -392,3 +394,69 @@ def test_cited_links_match_retrieved_pages_despite_tracking_and_slashes():
     assert country_matches("Dubai", ["AE"]) and country_matches("مصر", ["EG"])
     assert country_matches("GCC", ["SA", "EG"]) and not country_matches("GCC", ["EG"])
     assert not country_matches("Brazil", ["SA"])
+
+
+def test_tender_portal_search_is_limited_to_official_portals():
+    from marketingiq.infrastructure.opportunity_sources import tender_domains
+
+    assert tender_domains(["SA", "OM"])[:4] == [
+        "etimad.sa", "mawani.gov.sa", "tenderboard.gov.om", "asyad.om",
+    ]
+    body = {
+        "output": [
+            {"type": "web_search_call", "action": {"type": "search", "sources": [
+                {"url": "https://tenders.etimad.sa/Tender/Details/123"}]}},
+            {"type": "message", "content": [{"type": "output_text", "text": "<result>" + json.dumps(
+                {"opportunities": [{"kind": "TENDER", "title": "Truck appointment system",
+                                    "country": "Saudi Arabia", "deadline": "2027-01-20",
+                                    "fit_score": 88, "url": "https://tenders.etimad.sa/Tender/Details/123"}]}
+            ) + "</result>"}]},
+        ],
+        "usage": {},
+    }
+    sent = []
+
+    def handler(request):
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json=body)
+
+    search = AIOpportunitySearch(_settings(), httpx.Client(transport=httpx.MockTransport(handler)))
+    profile = SellerProfile("Yard tool", "Truck appointments", ("truck appointment",), (), ("SA",))
+    outcome = search.search(profile, NOW, portals=True)
+    assert [i.source for i in outcome.items] == ["TENDER_PORTALS"]
+    assert sent[0]["tools"][0]["filters"]["allowed_domains"][0] == "etimad.sa"
+    assert "formal tenders only" in sent[0]["input"]
+    # A normal search afterwards is not limited.
+    search.search(profile, NOW)
+    assert sent[1]["tools"] == [{"type": "web_search"}]
+
+
+def test_tenders_closing_within_a_week_are_reminded_once(session):
+    from marketingiq.application.opportunities import send_digest
+
+    org, admin, product, tenant = seed(session)
+    soon = FoundOpportunity(
+        source="TENDER_PORTALS", kind="TENDER", title="Gate automation RFP",
+        url="https://etimad.test/1", external_id="T-9", deadline_at=NOW + timedelta(days=15),
+    )
+    svc = OpportunityService(
+        session, tenant, sources=Sources(FakeSource([]), FakeSource([], portal_items=[soon])),
+        clock=lambda: NOW,
+    )
+    profile = svc.save_profile(
+        product.id, {"keywords": ["gate automation"], "sources": ["TENDER_PORTALS"]}
+    )
+    svc.run_profile(profile.id)
+    sent = []
+
+    def mail(to, subject, body):
+        sent.append((subject, body))
+        return True
+
+    assert send_digest(session, org.id, NOW, mail)  # announced as new
+    assert not send_digest(session, org.id, NOW + timedelta(days=2), mail)  # nothing to say
+    later = NOW + timedelta(days=10)  # five days before the deadline
+    assert send_digest(session, org.id, later, mail)
+    assert sent[-1][0] == "1 tender closing this week"
+    assert "Gate automation RFP (deadline" in sent[-1][1] and "5 days left" in sent[-1][1]
+    assert not send_digest(session, org.id, later + timedelta(days=1), mail)  # only once

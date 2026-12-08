@@ -1650,3 +1650,10 @@ body.public {
 .fit-score.mid { background: var(--signal-soft); color: var(--warn); }
 .fit-score.low { background: var(--surface-2); color: var(--muted); }
 @media (max-width: 720px) { .radar-row { flex-direction: column; } }
+
+/* Sending-domain health */
+.health-list { display: grid; gap: 10px; margin: 8px 0 12px; }
+.health-row { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.health-row .row { margin-bottom: 4px; }
+.health-fix { margin-top: 6px; }
+.health-fix code { white-space: pre-wrap; word-break: break-all; }

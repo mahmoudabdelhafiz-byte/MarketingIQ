@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import enum
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     DateTime,
     ForeignKey,
@@ -91,6 +93,10 @@ class OrganizationMailbox(Base, TimestampMixin):
     )
     paused_reason: Mapped[str | None] = mapped_column(String(200))
     resumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Sending-domain check (SPF, DKIM, DMARC, MX): the last result and the DKIM selector to use.
+    dkim_selector: Mapped[str | None] = mapped_column(String(63))
+    domain_health: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    domain_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class DataProvider(enum.StrEnum):

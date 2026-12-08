@@ -114,6 +114,8 @@ class MailboxBody(BaseModel):
     daily_limit: int | None = Field(default=None, ge=1, le=200)
     # True for an address that already sends regularly: no warm-up.
     established: bool = False
+    # DKIM selector for the domain check, when the provider uses a custom one.
+    dkim_selector: str | None = Field(default=None, max_length=63)
 
 
 class DataKeyBody(BaseModel):
@@ -290,6 +292,10 @@ def register_account_routes(
     def save_mailbox(mailbox_id: str, body: MailboxBody, context: Tenant, db: DB):
         svc = mailbox(context, db)
         return mailbox_output(svc.save(body.model_dump(), mailbox_id), db, svc.now)
+
+    @app.post(prefix + "/mailboxes/{mailbox_id}/domain-check")
+    def check_mailbox_domain(mailbox_id: str, context: Tenant, db: DB):
+        return mailbox(context, db).check_domain(mailbox_id)
 
     @app.post(prefix + "/mailboxes/{mailbox_id}/test")
     def test_mailbox(mailbox_id: str, context: Tenant, db: DB):

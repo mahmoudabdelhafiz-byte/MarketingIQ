@@ -36,6 +36,7 @@ class OpportunityKind(enum.StrEnum):
 class OpportunitySource(enum.StrEnum):
     AI_WEB = "AI_WEB"  # AI web search (news, portals, announcements)
     WORLD_BANK = "WORLD_BANK"  # World Bank procurement notices (official public API)
+    TENDER_PORTALS = "TENDER_PORTALS"  # AI search limited to official e-procurement portals
 
 
 class OpportunityStatus(enum.StrEnum):
@@ -83,7 +84,7 @@ class Opportunity(Base, TimestampMixin):
     )
     profile_id: Mapped[str | None] = mapped_column(String(36))
     product_id: Mapped[str | None] = mapped_column(String(36))
-    source: Mapped[str] = mapped_column(String(16), nullable=False)
+    source: Mapped[str] = mapped_column(String(16), nullable=False)  # max 16 chars
     kind: Mapped[str] = mapped_column(String(8), nullable=False)
     dedupe_key: Mapped[str] = mapped_column(String(64), nullable=False)
     external_id: Mapped[str | None] = mapped_column(String(120))
@@ -104,3 +105,5 @@ class Opportunity(Base, TimestampMixin):
     notes: Mapped[str | None] = mapped_column(Text)
     organization_company_id: Mapped[str | None] = mapped_column(String(36))
     notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When admins were reminded that this tender closes within a week (once per tender).
+    reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
