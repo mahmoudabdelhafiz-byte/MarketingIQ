@@ -67,7 +67,7 @@ DEFAULT_MODELS = {
     (AIFeature.CAMPAIGN, AIProviderName.OPENAI): "gpt-5.6-luna",
     (AIFeature.CAMPAIGN, AIProviderName.ANTHROPIC): "claude-sonnet-5-5",
     (AIFeature.CAMPAIGN, AIProviderName.DEEPSEEK): "deepseek-v4-flash",
-    (AIFeature.DISCOVERY, AIProviderName.OPENAI): "gpt-5.5",
+    (AIFeature.DISCOVERY, AIProviderName.OPENAI): "gpt-5.6-luna",
     (AIFeature.DISCOVERY, AIProviderName.ANTHROPIC): "claude-sonnet-5-5",
     (AIFeature.DISCOVERY, AIProviderName.DEEPSEEK): "deepseek-v4-flash",
     (AIFeature.DECISION_MAKER, AIProviderName.OPENAI): "gpt-5.6-luna",
