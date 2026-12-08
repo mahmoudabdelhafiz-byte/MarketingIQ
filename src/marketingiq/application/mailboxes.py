@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import imaplib
 import os
+import re
 import ssl
 from datetime import UTC, datetime
 from typing import Any
@@ -281,6 +282,9 @@ def mailbox_output(
         "sent_today": sent_today(session, item.id, moment) if session is not None else None,
         "active": item.active,
         "paused_reason": item.paused_reason,
+        "dkim_selector": item.dkim_selector,
+        "domain_health": item.domain_health,
+        "domain_checked_at": item.domain_checked_at,
     }
 
 
@@ -406,10 +410,33 @@ class MailboxService:
         else:
             item.imap_host = item.imap_port = item.imap_security = None
             item.imap_username = item.imap_password = item.imap_folder = None
+        if "dkim_selector" in values:
+            selector = str(values.get("dkim_selector") or "").strip().lower()
+            item.dkim_selector = selector[:63] if re.fullmatch(r"[a-z0-9._-]+", selector) else None
         item.verified_at = None
         item.last_error = None
         self.session.flush()
         return item
+
+    def check_domain(self, mailbox_id: str, lookup: Any = None) -> dict[str, Any]:
+        """Check the sending domain's MX, SPF, DKIM and DMARC records and keep the result on
+        every mailbox of the organization that sends from that domain."""
+        from marketingiq.infrastructure.domain_health import check_domain
+
+        self._admin()
+        item = self._get(mailbox_id)
+        if item is None:
+            raise ConflictError("MAILBOX_NOT_SET_UP")
+        result = check_domain(item.from_email, item.smtp_host, item.dkim_selector, lookup)
+        domain = result["domain"]
+        for box in mailboxes_for(self.session, self.tenant.organization_id):
+            if box.from_email.rsplit("@", 1)[-1].lower() == domain and (
+                box.id == item.id or box.dkim_selector == item.dkim_selector
+            ):
+                box.domain_health = result
+                box.domain_checked_at = self.now
+        self.session.flush()
+        return result
 
     def delete(self, mailbox_id: str | None = None) -> None:
         self._admin()

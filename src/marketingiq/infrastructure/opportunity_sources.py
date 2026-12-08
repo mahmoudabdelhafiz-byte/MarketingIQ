@@ -322,6 +322,43 @@ def build_opportunity_prompt(profile: SellerProfile, today: date, max_items: int
     )
 
 
+# Official e-procurement portals (and a few multilateral and trade sources that republish
+# public tenders), by country. Searched only when the profile uses the TENDER_PORTALS source.
+TENDER_PORTALS: dict[str, tuple[str, ...]] = {
+    "SA": ("etimad.sa", "mawani.gov.sa"),
+    "EG": ("etenders.gov.eg",),
+    "AE": ("esupply.dubai.gov.ae", "adportsgroup.com", "dewa.gov.ae"),
+    "QA": ("monaqasat.mof.gov.qa", "ashghal.gov.qa"),
+    "KW": ("capt.gov.kw",),
+    "OM": ("tenderboard.gov.om", "asyad.om"),
+    "BH": ("tenderboard.gov.bh",),
+    "JO": ("gtd.gov.jo",),
+}
+REGIONAL_TENDER_SOURCES = (
+    "gulfconstructiononline.com", "ungm.org", "isdb.org", "afdb.org", "ebrd.com",
+)
+MAX_DOMAINS = 20  # web search tools accept a limited list of domains
+
+
+def tender_domains(countries: Iterable[str]) -> list[str]:
+    codes = [c.upper() for c in countries] or list(TENDER_PORTALS)
+    domains: list[str] = []
+    for code in codes:
+        domains.extend(TENDER_PORTALS.get(code, ()))
+    domains.extend(REGIONAL_TENDER_SOURCES)
+    return list(dict.fromkeys(domains))[:MAX_DOMAINS]
+
+
+def portal_instructions(domains: list[str]) -> str:
+    return (
+        "\n\nThis search is for formal tenders only: open tenders, RFPs, RFQs, expressions of "
+        "interest and pre-qualifications published on official procurement portals and the "
+        "trade sources listed here, not news. Set kind to TENDER, give the tender or reference "
+        "number in the title when the page shows it, and the submission deadline. Sources: "
+        + ", ".join(domains)
+    )
+
+
 class AIOpportunitySearch:
     key = "AI_WEB"
     label = "AI web search"
@@ -338,8 +375,15 @@ class AIOpportunitySearch:
     def configured(self) -> bool:
         return self.settings.configured
 
-    def search(self, profile: SellerProfile, now: datetime) -> SearchOutcome:
+    def search(
+        self, profile: SellerProfile, now: datetime, *, portals: bool = False
+    ) -> SearchOutcome:
+        """Search the web; with ``portals`` only official tender portals for the countries."""
+        self._domains = tender_domains(profile.countries) if portals else []
+        self._source = "TENDER_PORTALS" if portals else self.key
         prompt = build_opportunity_prompt(profile, now.date(), MAX_AI_ITEMS)
+        if self._domains:
+            prompt += portal_instructions(self._domains)
         backends = {
             AIProviderName.OPENAI: self._openai,
             AIProviderName.ANTHROPIC: self._anthropic,
@@ -391,7 +435,7 @@ class AIOpportunitySearch:
             score = None
         return (
             FoundOpportunity(
-                source=self.key,
+                source=getattr(self, "_source", self.key),
                 kind=kind,
                 title=title,
                 url=url.strip()[:2000],
@@ -423,7 +467,11 @@ class AIOpportunitySearch:
                 "model": self.settings.model,
                 "instructions": _PROMPT.system,
                 "input": prompt,
-                "tools": [{"type": "web_search"}],
+                "tools": [
+                    {"type": "web_search", "filters": {"allowed_domains": self._domains}}
+                    if getattr(self, "_domains", None)
+                    else {"type": "web_search"}
+                ],
                 "include": ["web_search_call.action.sources"],
                 "max_tool_calls": MAX_SEARCHES,
                 "max_output_tokens": 6000,
@@ -464,6 +512,11 @@ class AIOpportunitySearch:
                             "type": "web_search_20250305",
                             "name": "web_search",
                             "max_uses": MAX_SEARCHES,
+                            **(
+                                {"allowed_domains": self._domains}
+                                if getattr(self, "_domains", None)
+                                else {}
+                            ),
                         }
                     ],
                 },
@@ -491,7 +544,7 @@ class AIOpportunitySearch:
     ) -> tuple[SearchOutcome, list[dict[str, Any]], set[str]]:
         outcome = SearchOutcome([])
         results: dict[str, dict[str, Any]] = {}
-        for query in deepseek_queries(profile):
+        for query in deepseek_queries(profile, getattr(self, "_domains", None)):
             items = self._http._deepseek_search(query)
             if items is None:
                 continue
@@ -524,7 +577,11 @@ class AIOpportunitySearch:
         return outcome, parse_opportunities(response.text), {i["url"] for i in shortlist}
 
 
-def deepseek_queries(profile: SellerProfile) -> list[str]:
+def deepseek_queries(profile: SellerProfile, domains: list[str] | None = None) -> list[str]:
+    if domains:
+        # One query per portal, with the strongest keywords.
+        words = " OR ".join(f'"{k}"' for k in profile.keywords[:3])
+        return [f"site:{d} {words}"[:256] for d in domains[:MAX_SEARCHES]]
     countries = [COUNTRY_WORDS.get(c.upper(), (c,))[0] for c in profile.countries][:3] or [""]
     queries: list[str] = []
     for keyword in profile.keywords[:4]:
