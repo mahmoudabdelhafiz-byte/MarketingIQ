@@ -258,7 +258,7 @@ import os
 import urllib.error
 import urllib.request
 
-DEFAULTS = {"CAMPAIGN": "gpt-5.6-luna", "DISCOVERY": "gpt-5.5", "DECISION_MAKER": "gpt-5.6-luna"}
+DEFAULTS = {"CAMPAIGN": "gpt-5.6-luna", "DISCOVERY": "gpt-5.6-luna", "DECISION_MAKER": "gpt-5.6-luna"}
 
 
 def get(url, headers):

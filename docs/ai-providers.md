@@ -26,7 +26,7 @@ Each provider reads its own key:
 
 | Provider | Key | Campaign model | Discovery model | Decision-maker model |
 | --- | --- | --- | --- | --- |
-| `openai` | `OPENAI_API_KEY` | `gpt-5.6-luna` | `gpt-5.5` | `gpt-5.6-luna` |
+| `openai` | `OPENAI_API_KEY` | `gpt-5.6-luna` | `gpt-5.6-luna` | `gpt-5.6-luna` |
 | `anthropic` | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` | `claude-sonnet-5-5` | `claude-haiku-5-5` |
 | `deepseek` | `DEEPSEEK_API_KEY` | `deepseek-v4-flash` | `deepseek-v4-flash` | `deepseek-v4-flash` |
 

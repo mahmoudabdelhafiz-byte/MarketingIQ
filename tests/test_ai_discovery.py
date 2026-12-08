@@ -305,7 +305,7 @@ def test_openai_adapter_grounds_on_consulted_sources(monkeypatch):
     result = provider.discover(CRITERIA, exclude_domains=("existing.example",))
 
     body = seen[0]
-    assert body["model"] == "gpt-5.5" and body["tools"] == [{"type": "web_search"}]
+    assert body["model"] == "gpt-5.6-luna" and body["tools"] == [{"type": "web_search"}]
     assert body["include"] == ["web_search_call.action.sources"] and body["max_tool_calls"] == 5
     assert "existing.example" in body["input"] and "container terminal" in body["input"]
     assert [c.domain for c in result.companies] == ["portalpha.example"]
