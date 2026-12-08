@@ -460,3 +460,26 @@ def test_tenders_closing_within_a_week_are_reminded_once(session):
     assert sent[-1][0] == "1 tender closing this week"
     assert "Gate automation RFP (deadline" in sent[-1][1] and "5 days left" in sent[-1][1]
     assert not send_digest(session, org.id, later + timedelta(days=1), mail)  # only once
+
+
+def test_openai_out_of_credit_is_told_apart_from_rate_limits():
+    from marketingiq.infrastructure.ai_discovery import AIDiscoveryError
+
+    def respond(body):
+        return lambda request: httpx.Response(429, json=body)
+
+    quota = {"error": {"code": "insufficient_quota", "message": "You exceeded your quota"}}
+    search = AIOpportunitySearch(
+        _settings(), httpx.Client(transport=httpx.MockTransport(respond(quota)))
+    )
+    profile = SellerProfile("Yard tool", "Truck appointments", ("truck",), (), ("SA",))
+    with pytest.raises(AIDiscoveryError) as caught:
+        search.search(profile, NOW)
+    assert caught.value.category == "INSUFFICIENT_BALANCE"
+    limited = {"error": {"code": "rate_limit_exceeded", "message": "Rate limit reached"}}
+    search = AIOpportunitySearch(
+        _settings(), httpx.Client(transport=httpx.MockTransport(respond(limited)))
+    )
+    with pytest.raises(AIDiscoveryError) as caught:
+        search.search(profile, NOW)
+    assert caught.value.category == "RATE_LIMITED"
