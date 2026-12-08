@@ -60,6 +60,12 @@ OPPORTUNITY_AI_ACTION = "opportunity_radar.ai_search"
 MAX_KEYWORDS = 30
 MAX_COUNTRIES = 15
 RUN_EVERY = timedelta(hours=20)
+AI_FAILURES = {
+    "INSUFFICIENT_BALANCE": "failed: the AI provider account has no credit left. Add credit in "
+    "the provider's billing settings; the radar tries again on its next run.",
+    "AUTHENTICATION_ERROR": "failed: the AI provider rejected the API key.",
+    "RATE_LIMITED": "failed: the AI provider is limiting requests right now; it will try again.",
+}
 DEFAULT_SOURCES = [
     OpportunitySource.TENDER_PORTALS.value,
     OpportunitySource.WORLD_BANK.value,
@@ -302,7 +308,9 @@ class OpportunityService:
         except ProviderError as error:
             category = getattr(error, "category", "ERROR")
             entry.metadata_json = {**entry.metadata_json, "status": "failed", "error": category}
-            self._ai_skip_reason = f"failed ({category}); it will try again."
+            self._ai_skip_reason = AI_FAILURES.get(
+                category, f"failed ({category}); it will try again."
+            )
             return None
         entry.metadata_json = {
             **entry.metadata_json,
