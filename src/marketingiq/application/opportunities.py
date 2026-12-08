@@ -60,7 +60,11 @@ OPPORTUNITY_AI_ACTION = "opportunity_radar.ai_search"
 MAX_KEYWORDS = 30
 MAX_COUNTRIES = 15
 RUN_EVERY = timedelta(hours=20)
-DEFAULT_SOURCES = [OpportunitySource.WORLD_BANK.value, OpportunitySource.AI_WEB.value]
+DEFAULT_SOURCES = [
+    OpportunitySource.TENDER_PORTALS.value,
+    OpportunitySource.WORLD_BANK.value,
+    OpportunitySource.AI_WEB.value,
+]
 OPEN_STATUSES = {
     OpportunityStatus.NEW.value,
     OpportunityStatus.WATCHING.value,
@@ -234,13 +238,19 @@ class OpportunityService:
             found.extend(outcome.items)
             notes.extend(outcome.notes)
 
-        if OpportunitySource.AI_WEB.value in profile.sources:
-            outcome = self._ai_search(profile, product, now)
+        for source, portals in (
+            (OpportunitySource.TENDER_PORTALS.value, True),
+            (OpportunitySource.AI_WEB.value, False),
+        ):
+            if source not in profile.sources:
+                continue
+            outcome = self._ai_search(profile, product, now, portals=portals)
+            label = "Tender portals" if portals else "AI web search"
             if outcome is not None:
                 found.extend(outcome.items)
-                notes.extend(outcome.notes)
+                notes.extend(f"{label}: {n.split(': ', 1)[-1]}" for n in outcome.notes)
             else:
-                notes.append(self._ai_skip_reason)
+                notes.append(f"{label}: {self._ai_skip_reason}")
 
         added: list[Opportunity] = []
         skipped_low = 0
@@ -265,17 +275,19 @@ class OpportunityService:
         return summary
 
     def _ai_search(
-        self, profile: OpportunityProfile, product: Product, now: datetime
+        self, profile: OpportunityProfile, product: Product, now: datetime, *, portals: bool
     ) -> SearchOutcome | None:
         ai = self.sources.ai
         if not ai.configured:
-            self._ai_skip_reason = "AI web search skipped: no AI provider is set up."
+            self._ai_skip_reason = "skipped: no AI provider is set up."
             return None
         if not within_allowance(self.session, self.org_id, AI, now):
-            self._ai_skip_reason = "AI web search skipped: this month's AI allowance is used up."
+            self._ai_skip_reason = "skipped: this month's AI allowance is used up."
             return None
         # Count the search before it starts, so a failed search still uses allowance.
-        entry = self._log_ai(profile.id, {"context": "radar", "status": "started"})
+        entry = self._log_ai(
+            profile.id, {"context": "radar-portals" if portals else "radar", "status": "started"}
+        )
         seller = SellerProfile(
             product_name=product.name,
             offer=" ".join(
@@ -286,11 +298,11 @@ class OpportunityService:
             countries=tuple(profile.countries),
         )
         try:
-            outcome = ai.search(seller, now)
+            outcome = ai.search(seller, now, portals=portals)
         except ProviderError as error:
             category = getattr(error, "category", "ERROR")
             entry.metadata_json = {**entry.metadata_json, "status": "failed", "error": category}
-            self._ai_skip_reason = f"AI web search failed ({category}); it will try again."
+            self._ai_skip_reason = f"failed ({category}); it will try again."
             return None
         entry.metadata_json = {
             **entry.metadata_json,
@@ -595,13 +607,17 @@ def run_due_profiles(
     return totals
 
 
+REMIND_BEFORE = timedelta(days=7)
+
+
 def send_digest(
     session: Session,
     organization_id: str,
     now: datetime,
     send_email: Callable[[str, str, str], bool] | None = None,
 ) -> bool:
-    """Email the organization's admins the new opportunities not yet announced."""
+    """Email the organization's admins the new opportunities not yet announced, and a one-time
+    reminder for tenders they kept that close within a week."""
     digest_profiles = {
         p.id
         for p in session.scalars(
@@ -623,7 +639,30 @@ def send_digest(
         )
     )
     rows = [r for r in rows if r.profile_id in digest_profiles]
-    if not rows:
+    closing = [
+        r
+        for r in session.scalars(
+            select(Opportunity)
+            .where(
+                Opportunity.organization_id == organization_id,
+                Opportunity.kind == OpportunityKind.TENDER.value,
+                Opportunity.status.in_(
+                    [
+                        OpportunityStatus.NEW.value,
+                        OpportunityStatus.WATCHING.value,
+                        OpportunityStatus.PURSUING.value,
+                    ]
+                ),
+                Opportunity.notified_at.is_not(None),
+                Opportunity.reminded_at.is_(None),
+                Opportunity.deadline_at.is_not(None),
+            )
+            .order_by(Opportunity.deadline_at)
+        )
+        if r.profile_id in digest_profiles
+        and now <= (_aware(r.deadline_at) or now) <= now + REMIND_BEFORE
+    ]
+    if not rows and not closing:
         return False
     recipients = list(
         session.scalars(
@@ -642,25 +681,50 @@ def send_digest(
         from marketingiq.application.system_email import send_account_email
 
         send_email = send_account_email
-    subject, body = digest_text(rows)
+    subject, body = digest_text(rows, closing, now)
     sent = False
     for address in recipients:
         sent = bool(send_email(address, subject, body)) or sent
     if sent:
         for row in rows:
             row.notified_at = now
+        for row in closing:
+            row.reminded_at = now
         session.flush()
     return sent
 
 
-def digest_text(rows: list[Opportunity]) -> tuple[str, str]:
+def digest_text(
+    rows: list[Opportunity], closing: list[Opportunity] | None = None, now: datetime | None = None
+) -> tuple[str, str]:
     from marketingiq.branding import load_brand
 
     brand = load_brand()
+    closing = closing or []
+    moment = now or _now()
     tenders = [r for r in rows if r.kind == OpportunityKind.TENDER.value]
     signals = [r for r in rows if r.kind != OpportunityKind.TENDER.value]
-    subject = f"{len(rows)} new opportunit{'y' if len(rows) == 1 else 'ies'} found"
-    lines = [f"The opportunity radar found {len(rows)} new item(s) that match your products.", ""]
+    if rows:
+        subject = f"{len(rows)} new opportunit{'y' if len(rows) == 1 else 'ies'} found"
+        if closing:
+            subject += f", {len(closing)} closing soon"
+    else:
+        subject = f"{len(closing)} tender{'' if len(closing) == 1 else 's'} closing this week"
+    lines: list[str] = []
+    if closing:
+        lines += ["Closing within a week", ""]
+        for row in closing[:15]:
+            left = max(0, ((_aware(row.deadline_at) or moment) - moment).days)
+            when = "today" if left == 0 else f"{left} day{'' if left == 1 else 's'} left"
+            lines.append(f"- {row.title} (deadline {row.deadline_at:%d %b %Y}, {when})")
+            if row.url:
+                lines.append(f"  {row.url}")
+        lines.append("")
+    if rows:
+        lines += [
+            f"The opportunity radar found {len(rows)} new item(s) that match your products.",
+            "",
+        ]
     for title, group in (("Open tenders", tenders), ("Buying signals", signals)):
         if not group:
             continue
