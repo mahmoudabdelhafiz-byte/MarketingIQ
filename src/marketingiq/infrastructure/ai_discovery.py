@@ -39,6 +39,7 @@ from marketingiq.infrastructure.llm_clients import (
     OPENAI_RESPONSES_URL,
     DeepSeekChatClient,
     LLMError,
+    _body,
     extract_json_object,
     raise_for_status,
 )
@@ -341,7 +342,7 @@ class AIWebSearchDiscoveryProvider:
                 if attempt == 1:
                     raise AIDiscoveryError("NETWORK_ERROR") from None
         try:
-            raise_for_status(response.status_code)
+            raise_for_status(response.status_code, _body(response))
         except LLMError as error:
             raise AIDiscoveryError(error.category) from None
         try:

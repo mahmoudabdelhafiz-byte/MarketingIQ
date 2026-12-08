@@ -94,7 +94,7 @@ class _HttpClient:
                 # Connection refused/reset, or the server closed it without answering.
                 if attempt == 1:
                     raise LLMError("NETWORK_ERROR") from None
-        raise_for_status(response.status_code)
+        raise_for_status(response.status_code, _body(response))
         try:
             data = response.json()
         except ValueError:
@@ -104,10 +104,23 @@ class _HttpClient:
         return data
 
 
-def raise_for_status(status_code: int) -> None:
+def _body(response: httpx.Response) -> str | None:
+    if response.status_code < 400:
+        return None
+    try:
+        return response.text[:2000]
+    except Exception:  # an unreadable body only loses the detail
+        return None
+
+
+def raise_for_status(status_code: int, body: str | None = None) -> None:
     if status_code < 400:
         return
     if status_code == 429:
+        # OpenAI answers 429 both for "too many requests" and for an account with no credit
+        # left ("insufficient_quota"); the second needs billing, not waiting.
+        if body and ("insufficient_quota" in body or "billing" in body.lower()):
+            raise LLMError("INSUFFICIENT_BALANCE")
         raise LLMError("RATE_LIMITED")
     if status_code in {401, 403}:
         raise LLMError("AUTHENTICATION_ERROR")
