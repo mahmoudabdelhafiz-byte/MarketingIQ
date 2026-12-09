@@ -30,6 +30,7 @@
     OPPORTUNITY_SOURCES_REQUIRED: "Choose at least one place to look.",
     OPPORTUNITY_TENDER_NOT_FOR_OUTREACH: "Tenders are answered through the buyer's official channel, not by outreach.",
     OPPORTUNITY_DOMAIN_REQUIRED: "Enter the buyer's website to add it to companies.",
+    GLOBAL_TENDERS_ALREADY_FETCHED_TODAY: "Worldwide tenders were already fetched in the last day; the next fetch runs tomorrow morning.",
     OPPORTUNITY_MIXED_PRODUCTS: "Send signals for one product at a time; one agent run drafts for one product.",
     OUTBOUND_DRAFT_NOT_APPROVED: "Approve the draft before sending it.",
     OUTBOUND_DRAFT_ALREADY_SENT: "This draft has already been sent.",
@@ -729,6 +730,7 @@
           link("#/follow-ups", "Follow-ups", "follow-ups"),
           group("Pipeline"),
           link("#/opportunities", "Opportunities", "opportunities"),
+          link("#/global-tenders", "Worldwide tenders", "global-tenders"),
           link("#/companies", "Companies", "companies"),
           link("#/automation", "Automation", "automation"),
           group("Setup"),
@@ -790,6 +792,7 @@
     [/^#\/replies$/, "replies", () => viewReplies()],
     [/^#\/meetings(?:\/([a-z-]+))?$/, "meetings", (m) => viewMeetings(m[1])],
     [/^#\/opportunities(?:\?.*)?$/, "opportunities", () => viewOpportunities()],
+    [/^#\/global-tenders(?:\?.*)?$/, "global-tenders", () => viewGlobalTenders()],
     [/^#\/costs$/, "costs", () => viewCosts()],
     [/^#\/reports$/, "reports", () => viewReports()],
   ];
@@ -3501,10 +3504,101 @@
     });
   }
 
+  // ---------------------------------------------------------------------------------------
+  // Worldwide tenders: free official sources, fetched once a day with each radar's search words
+
+  const GLOBAL_SOURCE_LABELS = { TED: "EU (TED)", UK_FTS: "UK Find a Tender", CANADABUYS: "CanadaBuys", SAM_GOV: "SAM.gov (US)", WB_WORLD: "World Bank" };
+
+  async function viewGlobalTenders() {
+    const params = new URLSearchParams(location.hash.split("?")[1] || "");
+    const filters = { status: params.get("status") || "OPEN", source: params.get("source") || "", product: params.get("product") || "", q: params.get("q") || "" };
+    const query = new URLSearchParams({ scope: "global" });
+    if (filters.status !== "ALL") query.set("status", filters.status);
+    if (filters.source) query.set("source", filters.source);
+    if (filters.product) query.set("product_id", filters.product);
+    if (filters.q) query.set("q", filters.q);
+    const [profiles, items, products] = await Promise.all([
+      get("/opportunities/profiles"),
+      get(`/opportunities?${query}`),
+      get("/products"),
+    ]);
+    const writable = currentMembership()?.role !== "READ_ONLY";
+    const refreshView = () => render();
+    const setFilter = (key, value) => {
+      const next = new URLSearchParams({ ...filters, [key]: value });
+      [...next.keys()].forEach((k) => { if (!next.get(k) || (k === "status" && next.get(k) === "OPEN")) next.delete(k); });
+      location.hash = `#/global-tenders${next.toString() ? `?${next}` : ""}`;
+    };
+    const dayMs = 20 * 3600 * 1000;
+    const rows = profiles.map((pr) => {
+      const s = pr.global_last_run_summary;
+      const fetchedRecently = pr.global_last_run_at && Date.now() - new Date(pr.global_last_run_at).getTime() < dayMs;
+      const btn = h("button", { class: "btn small", disabled: !writable || fetchedRecently || !pr.active }, fetchedRecently ? "Fetched today" : "Fetch now");
+      btn.onclick = () => run(btn, async () => {
+        const r = await post(`/opportunities/profiles/${pr.id}/run-global`, {});
+        toast(`${r.added} new of ${r.found} found${r.notes?.length ? `. ${r.notes[0]}` : ""}`);
+        refreshView();
+      });
+      return h("div", { class: "radar-row" },
+        h("div", null,
+          h("strong", null, pr.product_name || "Product"),
+          h("div", { class: "muted small" }, pr.keywords.filter((k) => /^[\x00-\x7F]*$/.test(k)).slice(0, 6).join(", ")),
+          h("div", { class: "muted small" }, pr.global_last_run_at
+            ? `Last fetched ${fmtDate(pr.global_last_run_at)}: ${s?.added ?? 0} new of ${s?.found ?? 0}${s?.notes?.length ? `. ${s.notes.join(" ")}` : ""}`
+            : "Not fetched yet; it runs every morning.")),
+        h("div", { class: "row" }, btn));
+    });
+
+    const statusSel = select([{ value: "OPEN", label: "Open (not dismissed or closed)" }, { value: "ALL", label: "All" }, ...Object.entries(OPP_STATUS).map(([value, label]) => ({ value, label }))], { value: filters.status, "aria-label": "Status" });
+    statusSel.onchange = () => setFilter("status", statusSel.value);
+    const sourceSel = select([{ value: "", label: "All sources" }, ...Object.entries(GLOBAL_SOURCE_LABELS).map(([value, label]) => ({ value, label }))], { value: filters.source, "aria-label": "Source" });
+    sourceSel.onchange = () => setFilter("source", sourceSel.value);
+    const productSel = select([{ value: "", label: "All products" }, ...products.map((p) => ({ value: p.id, label: p.name }))], { value: filters.product, "aria-label": "Product" });
+    productSel.onchange = () => setFilter("product", productSel.value);
+    const search = input({ type: "search", value: filters.q, placeholder: "Search title or buyer", "aria-label": "Search" });
+    search.onchange = () => setFilter("q", search.value.trim());
+    const quick = (o, next, label) => {
+      const b = h("button", { class: "btn small", disabled: !writable }, label);
+      b.onclick = (e) => { e.stopPropagation(); run(b, async () => { await patch(`/opportunities/${o.id}`, { status: next }); refreshView(); }, OPP_STATUS[next]); };
+      return b;
+    };
+    const productName = (id) => products.find((p) => p.id === id)?.name;
+    const columns = [
+      { label: "Fit", render: (o) => h("span", { class: `fit-score ${o.fit_score >= 80 ? "high" : o.fit_score >= 60 ? "mid" : "low"}` }, String(o.fit_score)) },
+      { label: "Tender", render: (o) => h("div", null,
+          h("strong", null, o.title),
+          h("div", { class: "muted small" }, [o.buyer_name, o.country, GLOBAL_SOURCE_LABELS[o.source], productName(o.product_id) ? `for ${productName(o.product_id)}` : null].filter(Boolean).join(" · ")),
+          o.value_text ? h("div", { class: "muted small" }, `Value: ${o.value_text}`) : null) },
+      { label: "Deadline", render: (o) => {
+          const left = daysLeft(o.deadline_at);
+          if (left === null) return h("span", { class: "muted small" }, "See notice");
+          return h("div", { class: "small" }, new Date(o.deadline_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }),
+            h("div", { class: left <= 7 ? "error-text" : "muted" }, left > 0 ? `${left} days left` : left === 0 ? "Today" : "Closed"));
+        } },
+      { label: "Status", render: (o) => badge(o.status, OPP_STATUS[o.status]) },
+      { label: "", render: (o) => {
+          const actions = [];
+          if (o.url && /^https?:\/\//.test(o.url)) actions.push(h("a", { class: "btn small", href: o.url, target: "_blank", rel: "noopener noreferrer", onclick: (e) => e.stopPropagation() }, "Notice"));
+          if (o.status === "NEW") actions.push(quick(o, "WATCHING", "Watch"), quick(o, "PURSUING", "Pursue"), quick(o, "DISMISSED", "Dismiss"));
+          return h("div", { class: "row" }, actions);
+        } },
+    ];
+    return h("div", null,
+      pageHead("Worldwide tenders", "Open public tenders from free official sources: the EU (TED), UK Find a Tender, CanadaBuys, the World Bank, and SAM.gov when its key is set. Fetched once every morning with each product radar's English search words. Reading a notice is free; check each one for registration, local-partner or bid-bond rules before bidding.", []),
+      h("div", { class: "card" },
+        h("div", { class: "card-head" }, h("h2", null, "Daily fetch")),
+        profiles.length ? h("div", { class: "radar-list" }, rows)
+          : h("div", { class: "empty" }, "Set up a radar on the Opportunities page first; its search words are used here too.")),
+      h("div", { class: "card" },
+        h("div", { class: "filters row" }, statusSel, sourceSel, productSel, search),
+        table(columns, items, { onRowClick: (o) => openOpportunity(o, products, refreshView), empty: "No worldwide tenders yet. They appear after the morning fetch." })),
+    );
+  }
+
   async function viewOpportunities() {
     const params = new URLSearchParams(location.hash.split("?")[1] || "");
     const filters = { status: params.get("status") || "OPEN", kind: params.get("kind") || "", product: params.get("product") || "", q: params.get("q") || "" };
-    const query = new URLSearchParams();
+    const query = new URLSearchParams({ scope: "radar" });
     if (filters.status !== "ALL") query.set("status", filters.status);
     if (filters.kind) query.set("kind", filters.kind);
     if (filters.product) query.set("product_id", filters.product);
