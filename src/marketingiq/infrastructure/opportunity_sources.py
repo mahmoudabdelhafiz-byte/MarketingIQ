@@ -110,7 +110,9 @@ class FoundOpportunity:
     @property
     def dedupe_key(self) -> str:
         if self.external_id:
-            basis = f"{self.source}:{self.external_id}"
+            # World Bank notices found worldwide are the same notices as the radar's.
+            source = "WORLD_BANK" if self.source == "WB_WORLD" else self.source
+            basis = f"{source}:{self.external_id}"
         elif self.url:
             basis = "url:" + (normalize_source_url(self.url) or self.url)
         else:

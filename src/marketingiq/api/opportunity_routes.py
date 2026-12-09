@@ -84,6 +84,10 @@ def register_opportunity_routes(
         summary = OpportunityService(db, context).run_profile(profile_id)
         return summary
 
+    @app.post(base + "/profiles/{profile_id}/run-global")
+    def run_global(profile_id: str, context: Tenant, db: DB):
+        return OpportunityService(db, context).run_global(profile_id)
+
     @app.post(base + "/suggest-keywords")
     def suggest_keywords(body: SuggestRequest, context: Tenant, db: DB):
         result = OpportunityService(db, context).suggest_keywords(body.product_id)
@@ -97,9 +101,16 @@ def register_opportunity_routes(
         kind: Literal["TENDER", "SIGNAL"] | None = None,
         product_id: str | None = None,
         q: str | None = None,
+        scope: Literal["radar", "global"] | None = None,
+        source: str | None = None,
     ):
         rows = OpportunityService(db, context).list(
-            status=None if status == "ALL" else status, kind=kind, product_id=product_id, query=q
+            status=None if status == "ALL" else status,
+            kind=kind,
+            product_id=product_id,
+            query=q,
+            scope=scope,
+            source=source,
         )
         return [opportunity_output(row) for row in rows]
 

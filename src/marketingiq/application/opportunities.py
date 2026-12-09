@@ -376,6 +376,51 @@ class OpportunityService:
             return None
         return row
 
+    # ------------------------------------------------------------------ worldwide tenders
+
+    def run_global(self, profile_id: str, global_sources: Any = None) -> dict[str, Any]:
+        """Worldwide tenders from free official sources for one product, at most once a day."""
+        from marketingiq.infrastructure.global_tenders import (
+            default_global_sources,
+            run_sources,
+        )
+
+        require_permission(self.tenant, Permission.RUN_PUBLIC_RESEARCH)
+        profile = self._profile(profile_id)
+        now = self.clock()
+        last = _aware(profile.global_last_run_at)
+        if last is not None and now - last < RUN_EVERY:
+            raise ConflictError("GLOBAL_TENDERS_ALREADY_FETCHED_TODAY")
+        found, notes = run_sources(
+            global_sources or default_global_sources(), profile.keywords, now
+        )
+        added = low = 0
+        seen: set[str] = set()
+        for item in found:
+            if item.dedupe_key in seen:
+                continue
+            seen.add(item.dedupe_key)
+            score, reason = self._score(item, profile)
+            if score == 0 and item.source == "TED" and reason.startswith("No search word"):
+                # TED matched the words in the full notice, often in another language.
+                score, reason = 60, "A search word appears in the full notice (TED full text)."
+            if score < profile.min_score:
+                low += 1
+                continue
+            if self._store(item, profile, score, reason) is not None:
+                added += 1
+        summary = {
+            "found": len(seen),
+            "added": added,
+            "below_min_score": low,
+            "notes": notes[:10],
+            "ran_at": now.isoformat(),
+        }
+        profile.global_last_run_at = now
+        profile.global_last_run_summary = summary
+        self.session.flush()
+        return summary
+
     # ------------------------------------------------------------------ the list
 
     def list(
@@ -386,9 +431,20 @@ class OpportunityService:
         product_id: str | None = None,
         query: str | None = None,
         limit: int = 200,
+        scope: str | None = None,
+        source: str | None = None,
     ) -> list[Opportunity]:
+        """``scope`` "global" lists worldwide tenders, "radar" everything else."""
+        from marketingiq.infrastructure.global_tenders import GLOBAL_SOURCES
+
         require_permission(self.tenant, Permission.READ)
         stmt = select(Opportunity).where(Opportunity.organization_id == self.org_id)
+        if scope == "global":
+            stmt = stmt.where(Opportunity.source.in_(GLOBAL_SOURCES))
+        elif scope == "radar":
+            stmt = stmt.where(Opportunity.source.not_in(GLOBAL_SOURCES))
+        if source:
+            stmt = stmt.where(Opportunity.source == source)
         if status == "OPEN":
             stmt = stmt.where(Opportunity.status.in_(OPEN_STATUSES))
         elif status:
@@ -541,6 +597,8 @@ def profile_output(profile: OpportunityProfile, product_name: str | None = None)
         "digest": profile.digest,
         "last_run_at": profile.last_run_at,
         "last_run_summary": profile.last_run_summary,
+        "global_last_run_at": profile.global_last_run_at,
+        "global_last_run_summary": profile.global_last_run_summary,
     }
 
 
@@ -603,6 +661,52 @@ def run_due_profiles(
         except Exception:  # one organization's failure must not stop the others
             session.rollback()
             log.exception("Opportunity radar failed for profile %s", profile.id)
+            totals["failed"] += 1
+            continue
+        totals["profiles"] += 1
+        totals["added"] += int(summary.get("added") or 0)
+        touched.add(profile.organization_id)
+    for org_id in sorted(touched):
+        if send_digest(session, org_id, moment, send_email):
+            totals["digests"] += 1
+        session.commit()
+    return totals
+
+
+def run_global_tenders(
+    session: Session,
+    *,
+    global_sources: Any = None,
+    now: datetime | None = None,
+    send_email: Callable[[str, str, str], bool] | None = None,
+) -> dict[str, int]:
+    """Once a day: worldwide tenders for every active profile (sources fetched once and
+    shared), then each organization's digest."""
+    from marketingiq.infrastructure.global_tenders import default_global_sources
+
+    moment = now or _now()
+    shared = global_sources or default_global_sources()
+    totals = {"profiles": 0, "added": 0, "digests": 0, "failed": 0}
+    profiles = list(
+        session.scalars(
+            select(OpportunityProfile)
+            .join(Organization, Organization.id == OpportunityProfile.organization_id)
+            .where(OpportunityProfile.active.is_(True), Organization.status == "ACTIVE")
+        )
+    )
+    touched: set[str] = set()
+    for profile in profiles:
+        last = _aware(profile.global_last_run_at)
+        if last is not None and moment - last < RUN_EVERY:
+            continue
+        tenant = TenantContext(profile.organization_id, "", MembershipRole.ORGANIZATION_ADMIN)
+        service = OpportunityService(session, tenant, clock=lambda: moment)
+        try:
+            summary = service.run_global(profile.id, shared)
+            session.commit()
+        except Exception:  # one organization's failure must not stop the others
+            session.rollback()
+            log.exception("Global tenders failed for profile %s", profile.id)
             totals["failed"] += 1
             continue
         totals["profiles"] += 1
@@ -710,7 +814,12 @@ def digest_text(
     brand = load_brand()
     closing = closing or []
     moment = now or _now()
-    tenders = [r for r in rows if r.kind == OpportunityKind.TENDER.value]
+    from marketingiq.infrastructure.global_tenders import GLOBAL_SOURCES
+
+    worldwide = [r for r in rows if r.source in GLOBAL_SOURCES]
+    tenders = [
+        r for r in rows if r.kind == OpportunityKind.TENDER.value and r.source not in GLOBAL_SOURCES
+    ]
     signals = [r for r in rows if r.kind != OpportunityKind.TENDER.value]
     if rows:
         subject = f"{len(rows)} new opportunit{'y' if len(rows) == 1 else 'ies'} found"
@@ -733,7 +842,11 @@ def digest_text(
             f"The opportunity radar found {len(rows)} new item(s) that match your products.",
             "",
         ]
-    for title, group in (("Open tenders", tenders), ("Buying signals", signals)):
+    for title, group in (
+        ("Open tenders", tenders),
+        ("Buying signals", signals),
+        ("Worldwide tenders", worldwide),
+    ):
         if not group:
             continue
         lines += [title, ""]
