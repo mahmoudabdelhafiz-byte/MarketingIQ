@@ -211,7 +211,7 @@ class UKFindATender:
             published_at=parse_day(str(release.get("date") or "")[:10]),
             deadline_at=deadline,
             value_text=f"{amount:,.0f} {value.get('currency', '')}".strip()
-            if isinstance(amount, (int, float))
+            if isinstance(amount, int | float)
             else None,
             summary=plain_text(tender.get("description"), 1500),
         )
