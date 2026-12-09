@@ -69,6 +69,9 @@ class OpportunityProfile(Base, TimestampMixin):
     digest: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_run_summary: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    # Worldwide tenders from free official sources: fetched once a day, separately.
+    global_last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    global_last_run_summary: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
 
 class Opportunity(Base, TimestampMixin):

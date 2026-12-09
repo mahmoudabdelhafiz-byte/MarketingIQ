@@ -181,7 +181,8 @@ if command -v crontab >/dev/null 2>&1; then
   for spec in "*/5 * * * *|run_campaign_agent|miq-agent" \
               "*/10 * * * *|run_mailbox_engagement|miq-mailbox" \
               "*/15 * * * *|run_follow_ups|miq-follow-ups" \
-              "17 * * * *|run_opportunity_radar|miq-radar"; do
+              "17 * * * *|run_opportunity_radar|miq-radar" \
+              "23 2 * * *|run_global_tenders|miq-global-tenders"; do
     schedule=${spec%%|*}; rest=${spec#*|}; job=${rest%%|*}; log=${rest#*|}
     current_cron=$(crontab -l 2>/dev/null || true)
     if printf '%s\n' "$current_cron" | grep -q "marketingiq.jobs.$job"; then
