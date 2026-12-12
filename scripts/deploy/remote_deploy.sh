@@ -168,7 +168,8 @@ fi
 # The campaign agent's background job (advances agent runs, sends approved emails on time).
 # Added once; existing cron lines are left as they are.
 # Background jobs: the campaign agent (every 5 min), reply detection (every 10 min) and
-# follow-ups (every 15 min), and the opportunity radar (hourly check; each profile runs daily). Each is added once; existing cron lines are left as they are.
+# follow-ups (every 15 min), and worldwide tenders (daily, free sources, no AI). The AI
+# opportunity radar runs only when someone presses Run now. Each is added once; existing cron lines are left as they are.
 cron_note=""
 if command -v crontab >/dev/null 2>&1; then
   mkdir -p "$HOME/logs"
@@ -181,7 +182,6 @@ if command -v crontab >/dev/null 2>&1; then
   for spec in "*/5 * * * *|run_campaign_agent|miq-agent" \
               "*/10 * * * *|run_mailbox_engagement|miq-mailbox" \
               "*/15 * * * *|run_follow_ups|miq-follow-ups" \
-              "17 * * * *|run_opportunity_radar|miq-radar" \
               "23 2 * * *|run_global_tenders|miq-global-tenders"; do
     schedule=${spec%%|*}; rest=${spec#*|}; job=${rest%%|*}; log=${rest#*|}
     current_cron=$(crontab -l 2>/dev/null || true)
@@ -194,9 +194,20 @@ if command -v crontab >/dev/null 2>&1; then
       failed="$failed $job"
     fi
   done
+  # Retired jobs: the opportunity radar uses AI credit, so it now runs only on demand.
+  removed=""
+  for job in run_opportunity_radar; do
+    current_cron=$(crontab -l 2>/dev/null || true)
+    if printf '%s\n' "$current_cron" | grep -q "marketingiq.jobs.$job"; then
+      if printf '%s\n' "$current_cron" | grep -v "marketingiq.jobs.$job" | sed '/^$/d' | crontab - 2>/dev/null; then
+        removed="$removed $job"
+      fi
+    fi
+  done
   installed=$(crontab -l 2>/dev/null | grep -o "marketingiq.jobs.run_[a-z_]*" | sed 's/marketingiq.jobs.//' | sort -u | tr '\n' ' ')
   cron_note="Jobs scheduled: ${installed:-none}"
   [ -n "$added" ] && cron_note="$cron_note; newly added:$added"
+  [ -n "$removed" ] && cron_note="$cron_note; removed:$removed"
   [ -n "$failed" ] && cron_note="$cron_note; could not add:$failed (add in cPanel Cron Jobs)"
 else
   cron_note="crontab not available; add the jobs in cPanel Cron Jobs"

@@ -3414,7 +3414,7 @@
       h("div", { class: "field" }, h("span", null, "Countries"), h("div", { class: "check-grid" }, countryBoxes)),
       h("div", { class: "field" }, h("span", null, "Where to look"), sourceBoxes),
       field("Keep items scoring at least", minScore, "0 to 100. Lower it to see more, raise it to see fewer."),
-      h("label", { class: "check" }, active, " Run daily"),
+      h("label", { class: "check" }, active, " Active (also used for the free worldwide tenders fetch)"),
       h("label", { class: "check" }, digest, " Email admins when new items are found"),
     ], {
       submitLabel: profile ? "Save radar" : "Create radar",
@@ -3638,7 +3638,7 @@
       const s = pr.last_run_summary;
       return h("div", { class: "radar-row" },
         h("div", null,
-          h("strong", null, pr.product_name || "Product"), " ", pr.active ? badge("ACTIVE", "Daily") : badge("PAUSED", "Paused"),
+          h("strong", null, pr.product_name || "Product"), " ", pr.active ? badge("ACTIVE", "On demand") : badge("PAUSED", "Paused"),
           h("div", { class: "muted small" }, `${pr.keywords.slice(0, 6).join(", ")}${pr.keywords.length > 6 ? ` +${pr.keywords.length - 6}` : ""}`),
           h("div", { class: "muted small" }, [pr.countries.join(", ") || "All countries", pr.sources.map((x) => OPP_SOURCE_SHORT[x] || x).join(" + "), `min fit ${pr.min_score}`].join(" · ")),
           h("div", { class: "muted small" }, pr.last_run_at ? `Last run ${fmtDate(pr.last_run_at)}: ${s?.added ?? 0} new of ${s?.found ?? 0}${s?.notes?.length ? `. ${s.notes.join(" ")}` : ""}` : "Not run yet."),
@@ -3701,7 +3701,7 @@
     ];
 
     return h("div", null,
-      pageHead("Opportunities", "Open tenders and buying signals that match your products, collected daily from public sources. Tenders are for bidding; signals can go to the campaign agent, which drafts emails for your approval.", [addBtn]),
+      pageHead("Opportunities", "Open tenders and buying signals that match your products. Radars use AI web search, so they run only when you press Run now. Tenders are for bidding; signals can go to the campaign agent, which drafts emails for your approval.", [addBtn]),
       h("div", { class: "card" },
         h("div", { class: "card-head" }, h("h2", null, "Radars")),
         profiles.length ? h("div", { class: "radar-list" }, profileRows)
