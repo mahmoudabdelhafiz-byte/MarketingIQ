@@ -59,6 +59,7 @@ MAX_DAYS = 366
 EMAIL_CHECKERS = ("REOON", "ZEROBOUNCE")
 PLAYBOOK_AI_ACTION = "playbook.ai_assist"  # sequences.PLAYBOOK_AI_ACTION
 OPPORTUNITY_AI_ACTION = "opportunity_radar.ai_search"  # opportunities.OPPORTUNITY_AI_ACTION
+WHATSAPP_AI_ACTION = "whatsapp.ai_reply"  # whatsapp.WHATSAPP_AI_ACTION
 
 
 def _money(value: Decimal) -> float:
@@ -416,6 +417,7 @@ def measure_usage(session: Session, org: str, start: datetime, end: datetime) ->
                     REPLY_SUGGESTION_ACTION,
                     PLAYBOOK_AI_ACTION,
                     OPPORTUNITY_AI_ACTION,
+                    WHATSAPP_AI_ACTION,
                 )
             ),
             AuditLog.created_at >= start,

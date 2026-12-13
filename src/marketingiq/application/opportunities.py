@@ -793,6 +793,8 @@ def send_digest(
         from marketingiq.application.system_email import send_account_email
 
         send_email = send_account_email
+    if closing:
+        _whatsapp_tender_alert(session, organization_id, closing, now)
     subject, body = digest_text(rows, closing, now)
     sent = False
     for address in recipients:
@@ -804,6 +806,27 @@ def send_digest(
             row.reminded_at = now
         session.flush()
     return sent
+
+
+def _whatsapp_tender_alert(
+    session: Session, organization_id: str, closing: list[Opportunity], now: datetime
+) -> None:
+    """Also WhatsApp the admin about tenders closing this week, when alerts are set up."""
+    import os
+
+    secret = os.environ.get("AUTH_SECRET", "")
+    if not secret:
+        return
+    try:
+        from marketingiq.application.calendar_tokens import TokenCipher
+        from marketingiq.application.whatsapp import send_alert
+
+        first = closing[0]
+        text = f"{len(closing)} tender{'' if len(closing) == 1 else 's'} closing within a week. "
+        text += f"First: {first.title[:150]}, deadline {first.deadline_at:%d %b}."
+        send_alert(session, organization_id, "tenders", text, TokenCipher(secret), now)
+    except Exception:  # an alert must never stop the email digest
+        log.exception("WhatsApp tender alert failed for %s", organization_id)
 
 
 def digest_text(

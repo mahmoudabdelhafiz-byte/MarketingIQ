@@ -19,6 +19,11 @@ from marketingiq.domain.models import Base
 from marketingiq.domain.opportunities import Opportunity, OpportunityProfile  # noqa: F401
 from marketingiq.domain.outreach_plans import ContactConsent, OutreachSequenceStep  # noqa: F401
 from marketingiq.domain.signatures import EmailSignature  # noqa: F401
+from marketingiq.domain.whatsapp import (  # noqa: F401
+    WhatsAppConnection,
+    WhatsAppConversation,
+    WhatsAppMessage,
+)
 
 
 def _namespace_check_constraints() -> None:
