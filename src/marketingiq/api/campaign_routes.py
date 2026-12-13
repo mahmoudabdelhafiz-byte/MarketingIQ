@@ -24,6 +24,7 @@ from marketingiq.api.pipeline_routes import register_pipeline_routes
 from marketingiq.api.playbook_routes import register_playbook_routes
 from marketingiq.api.reply_routes import register_reply_routes
 from marketingiq.api.signature_routes import register_signature_routes
+from marketingiq.api.whatsapp_routes import register_whatsapp_routes
 from marketingiq.application.campaigns import CampaignDraftService
 from marketingiq.application.tenant import TenantContext
 from marketingiq.domain.campaigns import CampaignChannel
@@ -186,6 +187,7 @@ def register_campaign_routes(
     register_meeting_routes(app, prefix, tenant_dependency, session_dependency)
     register_media_routes(app, prefix, tenant_dependency, session_dependency)
     register_opportunity_routes(app, prefix, tenant_dependency, session_dependency)
+    register_whatsapp_routes(app, prefix, tenant_dependency, session_dependency)
 
 
 def _campaign_draft_output(item, svc: CampaignDraftService) -> dict[str, Any]:

@@ -93,6 +93,16 @@ def main() -> None:
                     session.commit()
                     if time.monotonic() >= deadline:
                         break
+            # WhatsApp alert to admins who set one up: drafts waiting for approval.
+            if secret:
+                try:
+                    from marketingiq.application.calendar_tokens import TokenCipher
+                    from marketingiq.application.whatsapp import approval_alerts
+
+                    result["whatsapp_alerts"] = approval_alerts(session, TokenCipher(secret))
+                    session.commit()
+                except Exception:  # an alert must never stop the agent
+                    session.rollback()
     print(json.dumps(result, sort_keys=True))
 
 

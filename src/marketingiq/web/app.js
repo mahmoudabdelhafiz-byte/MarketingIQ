@@ -26,6 +26,16 @@
   ];
 
   const FRIENDLY_ERRORS = {
+    WHATSAPP_NOT_CONNECTED: "WhatsApp isn't connected. An admin can connect it on the WhatsApp page.",
+    WHATSAPP_WINDOW_CLOSED: "The 24-hour WhatsApp window has closed. WhatsApp only allows an approved template now.",
+    WHATSAPP_CONSENT_REQUIRED: "Confirm that this person agreed to be contacted on WhatsApp.",
+    WHATSAPP_INTRO_TEMPLATE_MISSING: "Add your approved intro template's name in WhatsApp settings first.",
+    WHATSAPP_PHONE_INVALID: "Enter the WhatsApp number with its country code.",
+    WHATSAPP_KEY_REJECTED: "Kapso rejected the API key. Check it in WhatsApp settings.",
+    WHATSAPP_TEMPLATE_NOT_FOUND: "WhatsApp doesn't know that template, or it isn't approved yet.",
+    WHATSAPP_SEND_FAILED: "WhatsApp didn't accept the message. Try again, or check the number.",
+    WHATSAPP_UNREACHABLE: "Kapso couldn't be reached. Try again in a minute.",
+    WHATSAPP_KEY_AND_NUMBER_REQUIRED: "Enter the Kapso API key and the phone number ID.",
     OPPORTUNITY_KEYWORDS_REQUIRED: "Add at least one search word.",
     OPPORTUNITY_SOURCES_REQUIRED: "Choose at least one place to look.",
     OPPORTUNITY_TENDER_NOT_FOR_OUTREACH: "Tenders are answered through the buyer's official channel, not by outreach.",
@@ -726,6 +736,7 @@
           link("#/dashboard", "Overview", "dashboard"),
           link("#/agent", "Campaign agent", "agent"),
           link("#/replies", "Replies", "replies"),
+          link("#/whatsapp", "WhatsApp", "whatsapp"),
           link("#/meetings", "Meetings", "meetings"),
           link("#/follow-ups", "Follow-ups", "follow-ups"),
           group("Pipeline"),
@@ -790,6 +801,8 @@
     [/^#\/admin$/, "admin", () => viewAdmin()],
     [/^#\/follow-ups$/, "follow-ups", () => viewFollowUps()],
     [/^#\/replies$/, "replies", () => viewReplies()],
+    [/^#\/whatsapp$/, "whatsapp", () => viewWhatsApp(null)],
+    [/^#\/whatsapp\/([\w-]+)$/, "whatsapp", (m) => viewWhatsApp(m[1])],
     [/^#\/meetings(?:\/([a-z-]+))?$/, "meetings", (m) => viewMeetings(m[1])],
     [/^#\/opportunities(?:\?.*)?$/, "opportunities", () => viewOpportunities()],
     [/^#\/global-tenders(?:\?.*)?$/, "global-tenders", () => viewGlobalTenders()],
@@ -3053,6 +3066,11 @@
               suggested: (r.suggested_slots || []).map((slot) => slot.start),
             }),
           }, "Schedule meeting"),
+          h("button", {
+            class: "btn",
+            title: "Only if they asked to talk on WhatsApp or shared their number for it",
+            onclick: () => whatsappStartModal({ name: r.contact_name || "", replyId: r.id, companyId: r.organization_company_id || null }),
+          }, "Continue on WhatsApp"),
         ),
         h(
           "div",
@@ -3065,6 +3083,139 @@
         ),
       ),
     );
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // WhatsApp (Kapso): conversations with people who wrote first or agreed, AI-suggested replies
+
+  const WA_ERRORS_HINT = "WhatsApp allows free-form messages only within 24 hours of the person's last message. After that, only an approved template can be sent.";
+
+  function whatsappSetupModal(conn, onDone) {
+    const key = input({ type: "password", autocomplete: "off", placeholder: conn.connected ? "Saved; leave empty to keep it" : "Kapso project API key", maxlength: 300 });
+    const phoneId = input({ value: conn.phone_number_id || "", placeholder: "Phone number ID from Kapso", maxlength: 64 });
+    const display = input({ value: conn.display_number || "", placeholder: "+966 5x xxx xxxx", maxlength: 32 });
+    const intro = input({ value: conn.intro_template || "", placeholder: "e.g. reachfits_intro", maxlength: 120 });
+    const alertsTpl = input({ value: conn.alerts_template || "", placeholder: "e.g. reachfits_alert", maxlength: 120 });
+    const lang = input({ value: conn.template_language || "en", maxlength: 10 });
+    const alertsPhone = input({ value: conn.alerts_phone || "", placeholder: "Admin number with country code", maxlength: 32 });
+    modal(conn.connected ? "WhatsApp settings" : "Connect WhatsApp", [
+      h("p", { class: "muted small" }, "Uses Kapso (official WhatsApp Cloud API). Create a project at kapso.ai, connect your WhatsApp Business number there, then paste the API key and the number's Phone number ID. ReachFits registers its webhook with Kapso for you."),
+      h("div", { class: "form-grid" }, field("Kapso API key", key), field("Phone number ID", phoneId)),
+      field("Your WhatsApp number (shown to the team)", display),
+      h("h3", null, "Approved templates"),
+      h("p", { class: "muted small" }, "Create these in Kapso as WhatsApp templates and wait for Meta's approval. Intro (Utility or Marketing): \"Hello {{1}}, thank you for your interest. This is the team you were in touch with by email; you can reply here any time.\" Alerts (Utility): \"ReachFits: {{1}}\""),
+      h("div", { class: "form-grid" }, field("Intro template name", intro, "Starts a chat with someone who agreed"), field("Alerts template name", alertsTpl, "Drafts waiting, tenders closing")),
+      h("div", { class: "form-grid" }, field("Template language code", lang, "en, ar, en_US…"), field("Send alerts to", alertsPhone, "Leave empty for no WhatsApp alerts")),
+    ], {
+      submitLabel: conn.connected ? "Save" : "Connect",
+      onSubmit: async () => {
+        const result = await put("/whatsapp", {
+          api_key: key.value.trim() || null,
+          phone_number_id: phoneId.value.trim() || null,
+          display_number: display.value.trim() || null,
+          intro_template: intro.value.trim() || null,
+          alerts_template: alertsTpl.value.trim() || null,
+          template_language: lang.value.trim() || "en",
+          alerts_phone: alertsPhone.value.trim() || null,
+        });
+        toast(result.webhook_registered ? "WhatsApp connected" : "Saved. The webhook isn't registered yet; see the note on the WhatsApp page.");
+        onDone();
+      },
+    });
+  }
+
+  function whatsappStartModal(prefill = {}) {
+    const phone = input({ value: prefill.phone || "", placeholder: "+966 5x xxx xxxx", maxlength: 32, required: true });
+    const name = input({ value: prefill.name || "", maxlength: 200 });
+    const consent = h("input", { type: "checkbox" });
+    modal("Start a WhatsApp chat", [
+      h("p", { class: "muted small" }, "Only for someone who asked to be contacted on WhatsApp or shared their number for that. WhatsApp bans numbers that message people without their agreement. The first message is your approved intro template."),
+      field("WhatsApp number", phone, "With country code"),
+      field("Name", name),
+      h("label", { class: "check" }, consent, " This person agreed to be contacted on WhatsApp"),
+    ], {
+      submitLabel: "Send intro",
+      onSubmit: async () => {
+        const convo = await post("/whatsapp/conversations", {
+          phone: phone.value.trim(),
+          contact_name: name.value.trim() || null,
+          inbound_reply_id: prefill.replyId || null,
+          organization_company_id: prefill.companyId || null,
+          consent_confirmed: consent.checked,
+        });
+        toast("Intro sent");
+        location.hash = `#/whatsapp/${convo.id}`;
+      },
+    });
+  }
+
+  async function viewWhatsApp(conversationId) {
+    const conn = await get("/whatsapp");
+    const admin = currentMembership()?.role === "ORGANIZATION_ADMIN";
+    const writable = currentMembership()?.role !== "READ_ONLY";
+    const settingsBtn = h("button", { class: "btn", disabled: !admin }, conn.connected ? "WhatsApp settings" : "Connect WhatsApp");
+    settingsBtn.onclick = () => whatsappSetupModal(conn, () => render());
+    if (!conn.connected) {
+      return h("div", null,
+        pageHead("WhatsApp", "Continue conversations on WhatsApp with people who wrote to you or agreed to be contacted there.", [settingsBtn]),
+        h("div", { class: "card" },
+          h("h2", null, "Not connected yet"),
+          h("p", null, "ReachFits uses Kapso, a provider of the official WhatsApp Cloud API. You'll need a Kapso account and a WhatsApp Business number that isn't in use on the WhatsApp app."),
+          h("p", { class: "muted small" }, "ReachFits never starts WhatsApp chats from company discovery or the campaign agent: first contact is by email. WhatsApp is for people who reply, write to you, or agree to talk there."),
+          !admin ? h("p", { class: "muted small" }, "Ask an organization admin to connect WhatsApp.") : null));
+    }
+    const startBtn = h("button", { class: "btn primary", disabled: !writable || !conn.intro_template, title: conn.intro_template ? "" : "Add an approved intro template in WhatsApp settings first" }, "Start a chat");
+    startBtn.onclick = () => whatsappStartModal();
+    const list = await get("/whatsapp/conversations");
+    const convo = conversationId ? await get(`/whatsapp/conversations/${conversationId}`) : null;
+    const item = (c) => h("a", { class: `wa-item${c.id === conversationId ? " active" : ""}${c.unread ? " unread" : ""}`, href: `#/whatsapp/${c.id}` },
+      h("div", { class: "row between" }, h("strong", null, c.contact_name || `+${c.wa_phone}`), h("span", { class: "muted small" }, c.last_message_at ? fmtDate(c.last_message_at) : "")),
+      c.company_name ? h("div", { class: "small muted" }, c.company_name) : null,
+      h("div", { class: "small wa-preview" }, c.last_preview || ""));
+    const notes = [];
+    if (!conn.webhook_registered) notes.push(h("p", { class: "error-text small" }, `Incoming messages can't arrive yet: the webhook isn't registered with Kapso${conn.last_error ? ` (${conn.last_error})` : ""}. Open WhatsApp settings and save again${conn.webhook_url ? `, or add this webhook in Kapso by hand: ${conn.webhook_url}` : ""}.`));
+    let chat;
+    if (!convo) {
+      chat = h("div", { class: "card wa-chat empty" }, list.length ? "Choose a conversation." : "No conversations yet. They appear when someone messages your WhatsApp number, or when you start a chat with someone who agreed.");
+    } else {
+      const box = h("textarea", { rows: 3, maxlength: 4096, placeholder: convo.window_open ? "Write a reply" : "The 24-hour window is closed" , disabled: !convo.window_open || !writable });
+      const sendBtn = h("button", { class: "btn primary", disabled: !convo.window_open || !writable }, "Send");
+      sendBtn.onclick = () => run(sendBtn, async () => {
+        if (!box.value.trim()) return;
+        await post(`/whatsapp/conversations/${convo.id}/send`, { body: box.value.trim() });
+        render();
+      }, "Sent");
+      const suggestBtn = h("button", { class: "btn", disabled: !convo.window_open || !writable }, "Suggest reply");
+      suggestBtn.onclick = () => run(suggestBtn, async () => {
+        const s = await post(`/whatsapp/conversations/${convo.id}/suggest`, {});
+        box.value = s.reply || "";
+        box.focus();
+      }, "Suggestion ready: review it before sending");
+      const archiveBtn = h("button", { class: "btn small link", disabled: !writable }, convo.archived ? "Unarchive" : "Archive");
+      archiveBtn.onclick = () => run(archiveBtn, async () => { await patch(`/whatsapp/conversations/${convo.id}`, { archived: !convo.archived }); location.hash = "#/whatsapp"; });
+      const bubbles = convo.messages.map((m) => h("div", { class: `wa-msg ${m.direction === "INBOUND" ? "in" : "out"}` },
+        h("div", { class: "wa-body" }, m.body),
+        h("div", { class: "wa-meta" }, `${new Date(m.sent_at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}${m.direction === "OUTBOUND" ? ` · ${m.status}` : ""}`),
+        m.error ? h("div", { class: "small error-text" }, m.error) : null));
+      const thread = h("div", { class: "wa-thread" }, bubbles);
+      setTimeout(() => { thread.scrollTop = thread.scrollHeight; }, 0);
+      chat = h("div", { class: "card wa-chat" },
+        h("div", { class: "card-head" },
+          h("div", null, h("h2", null, convo.contact_name || `+${convo.wa_phone}`), h("div", { class: "muted small" }, [`+${convo.wa_phone}`, convo.company_name].filter(Boolean).join(" · "))),
+          archiveBtn),
+        thread,
+        convo.window_open
+          ? h("p", { class: "muted small" }, `You can reply freely until ${new Date(convo.window_closes_at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.`)
+          : h("p", { class: "muted small" }, WA_ERRORS_HINT),
+        box,
+        h("div", { class: "row" }, sendBtn, suggestBtn));
+    }
+    return h("div", null,
+      pageHead("WhatsApp", `Conversations on ${conn.display_number || "your WhatsApp number"}. Replies are sent only when you press Send; AI only suggests the text.`, [startBtn, settingsBtn]),
+      notes,
+      h("div", { class: "wa-layout" },
+        h("div", { class: "card wa-list" }, list.length ? list.map(item) : h("div", { class: "empty" }, "No conversations yet.")),
+        chat));
   }
 
   // ---------------------------------------------------------------------------------------
