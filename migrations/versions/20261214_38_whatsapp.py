@@ -132,11 +132,10 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     tables = set(sa.inspect(op.get_bind()).get_table_names())
+    # Dropping a table drops its indexes (MySQL refuses to drop an index a foreign key uses).
     if "whatsapp_messages" in tables:
-        op.drop_index("ix_whatsapp_messages_conversation", table_name="whatsapp_messages")
         op.drop_table("whatsapp_messages")
     if "whatsapp_conversations" in tables:
-        op.drop_index("ix_whatsapp_conversations_recent", table_name="whatsapp_conversations")
         op.drop_table("whatsapp_conversations")
     if "whatsapp_connections" in tables:
         op.drop_table("whatsapp_connections")
