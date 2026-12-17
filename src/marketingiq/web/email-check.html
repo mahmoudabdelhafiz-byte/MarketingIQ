@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#061d3d" />
+  <title>Free email deliverability check (SPF, DKIM, DMARC) · {{ app_name }}</title>
+  <meta name="description" content="Check whether your company's emails can reach the inbox. A free check of the SPF, DKIM, DMARC and MX records Gmail and Outlook look at, with the exact record to add when something is missing." />
+  <meta property="og:title" content="Will your emails reach the inbox? Free check by {{ app_name }}" />
+  <meta property="og:description" content="Checks SPF, DKIM, DMARC and MX for any company domain, and shows the record to add. Free, no sign-up." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/home.css" />
+  <link rel="stylesheet" href="/static/email-check.css" />
+  <script src="/static/email-check.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap top-in">
+    <a class="logo" href="/" aria-label="{{ app_name }} home">
+      <img src="/static/favicon.svg" alt="" width="34" height="34" />
+      <span>{{ app_name_lead }}<span class="name-accent">{{ app_name_accent }}</span></span>
+    </a>
+    <nav class="links" aria-label="Main">
+      <a href="/">Product</a>
+      <a href="#records">What we check</a>
+    </nav>
+    <div class="top-cta">
+      <a class="btn ghost" href="/app">Sign in</a>
+      <a class="btn solid" href="/signup">Request access</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+<section class="check-hero">
+  <div class="wrap check-grid">
+    <div>
+      <p class="kicker">Free tool · no sign-up</p>
+      <h1>Will your emails reach the <em>inbox</em>?</h1>
+      <p class="lead">Gmail and Outlook check four DNS records before they trust a sender. Enter your company domain and see which ones are set, which are weak, and the exact record to add.</p>
+    </div>
+
+    <form class="check-form" id="form" novalidate>
+      <label for="domain">Your company domain or email address</label>
+      <div class="field-row">
+        <input id="domain" name="domain" type="text" inputmode="url" autocomplete="url" spellcheck="false" placeholder="yourcompany.com" required maxlength="320" />
+        <button class="btn solid big" type="submit" id="go">Check domain</button>
+      </div>
+      <details class="advanced">
+        <summary>Custom DKIM selector (optional)</summary>
+        <label for="selector">Selector name from your email provider</label>
+        <input id="selector" name="selector" type="text" spellcheck="false" maxlength="63" placeholder="e.g. s1 or mail2026" />
+        <p class="fine">We try the usual names for Google, Microsoft, Zoho and others automatically.</p>
+      </details>
+      <p class="fine">We only read public DNS records. Domains you check aren't saved; a short-lived anonymous counter stops abuse.</p>
+      <p class="form-error" id="error" role="alert" hidden></p>
+    </form>
+  </div>
+</section>
+
+<section class="result" id="result" hidden aria-live="polite">
+  <div class="wrap">
+    <div class="result-head">
+      <div class="score" id="score-box">
+        <span class="score-num" id="score">–</span>
+        <span class="score-of">/ 100</span>
+      </div>
+      <div>
+        <h2 id="result-title">Results</h2>
+        <p class="sub" id="result-sub"></p>
+      </div>
+    </div>
+    <ol class="checks" id="checks"></ol>
+    <p class="fine">DNS changes can take a few hours to show. Check again after you add a record.</p>
+  </div>
+</section>
+
+<section class="band deep" id="records">
+  <div class="wrap">
+    <div class="head">
+      <h2>What the four records <em>do</em></h2>
+      <p class="sub">Since 2024, Gmail and Yahoo require SPF or DKIM plus DMARC from anyone sending in volume. Missing records are the most common reason sales emails land in spam.</p>
+    </div>
+    <div class="ruled four">
+      <div><h3>MX</h3><p>Where replies to your domain are delivered. Spam filters distrust domains that can't receive mail.</p></div>
+      <div><h3>SPF</h3><p>The list of servers allowed to send as your domain. One record, ending in ~all or -all, under 10 lookups.</p></div>
+      <div><h3>DKIM</h3><p>A signature your email provider adds to every message, proving it wasn't changed and really came from you.</p></div>
+      <div><h3>DMARC</h3><p>Your policy for mail that fails SPF and DKIM. Start at p=none to collect reports, then move to quarantine.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="final">
+  <div class="wrap final-in">
+    <h2>Records fixed. Now send emails worth <em>replying</em> to.</h2>
+    <p>{{ app_name }} checks every sending mailbox like this, warms new mailboxes slowly and pauses one if bounces rise. Then it researches each company and drafts the first email for your approval.</p>
+    <div class="cta">
+      <a class="btn dark big" href="/signup">Request access</a>
+      <a class="btn line big" href="/">See how it works</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <div class="foot-brand">
+      <a class="logo" href="/"><img src="/static/favicon.svg" alt="" width="28" height="28" /><span>{{ app_name_lead }}<span class="name-accent">{{ app_name_accent }}</span></span></a>
+      <p>{{ app_tagline }}. A product of <a href="{{ app_owner_url }}">{{ app_owner }}</a>.</p>
+    </div>
+    <nav aria-label="Footer">
+      <a href="/">Product</a>
+      <a href="/app">Sign in</a>
+      <a href="/signup">Request access</a>
+      <a href="{{ app_privacy_url }}">Privacy</a>
+    </nav>
+  </div>
+  <div class="wrap legal">© {{ year }} {{ app_owner }}</div>
+</footer>
+</body>
+</html>
