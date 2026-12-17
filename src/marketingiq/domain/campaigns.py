@@ -90,6 +90,8 @@ class CampaignDraft(Base):
     body: Mapped[str] = mapped_column(Text)
     call_to_action: Mapped[str] = mapped_column(String(500))
     message_angle: Mapped[str] = mapped_column(String(100))
+    # Test variant of the first email (V1 control ... V4), for the results table.
+    variant: Mapped[str | None] = mapped_column(String(4))
     personalization_snapshot: Mapped[Any] = mapped_column(JSON)
     evidence_snapshot: Mapped[Any] = mapped_column(JSON)
     workflow_version: Mapped[str] = mapped_column(String(100))

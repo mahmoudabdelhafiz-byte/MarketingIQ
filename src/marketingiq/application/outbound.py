@@ -13,6 +13,7 @@ from marketingiq.application.errors import ConflictError, NotFoundError
 from marketingiq.application.fit_freshness import FitAssessmentFreshnessService
 from marketingiq.application.follow_up_stops import stop_pending_follow_ups
 from marketingiq.application.languages import draft_language
+from marketingiq.application.mailboxes import organization_postal_address
 from marketingiq.application.signatures import resolve_signature
 from marketingiq.application.tenant import TenantContext
 from marketingiq.application.unsubscribe import UnsubscribeLinks
@@ -224,6 +225,9 @@ class OutboundSendService:
                     signature_html=signature.html if signature else None,
                     signature_text=signature.text if signature else None,
                     media=media,
+                    postal_address=organization_postal_address(
+                        self.session, self.tenant.organization_id
+                    ),
                 )
             )
             if not result.accepted:

@@ -26,6 +26,7 @@
   ];
 
   const FRIENDLY_ERRORS = {
+    AGENT_PRIOR_CONSENT_REQUIRED: "This country requires the person's prior consent for business email. Choose Consent and say how it was given, or reject the draft.",
     WHATSAPP_NOT_CONNECTED: "WhatsApp isn't connected. An admin can connect it on the WhatsApp page.",
     WHATSAPP_WINDOW_CLOSED: "The 24-hour WhatsApp window has closed. WhatsApp only allows an approved template now.",
     WHATSAPP_CONSENT_REQUIRED: "Confirm that this person agreed to be contacted on WhatsApp.",
@@ -1065,6 +1066,8 @@
     const value = h("textarea", { maxlength: 10000 }, product?.value_proposition || "");
     const knowledge = h("textarea", { maxlength: 20000, rows: 6 }, product?.knowledge_base || "");
     const booking = input({ type: "url", value: product?.booking_url || "", maxlength: 500, pattern: "https://.+", placeholder: "https://calendly.com/you/20min" });
+    const proofs = h("textarea", { rows: 3, maxlength: 2400, placeholder: "One per line, e.g. Cut truck waiting time at the gate by 30% in the first month" });
+    proofs.value = (product?.proof_points || []).join("\n");
     const min = input({ type: "number", min: 0, value: product?.employee_min ?? "" });
     const max = input({ type: "number", min: 0, value: product?.employee_max ?? "" });
     const primary = input({ value: (product?.primary_buyer_roles || []).join(", ") });
@@ -1078,6 +1081,7 @@
         field("Value proposition", value, "Required for campaign drafting: the core benefit for the buyer."),
         field("Knowledge base for replies", knowledge, "FAQ, pricing notes, integrations, links. The reply assistant answers only from this and the value proposition."),
         field("Meeting booking link", booking, "Optional: your Calendly / Google or Microsoft booking page, offered with two suggested times."),
+        field("Proof points", proofs, "Real results from customers, one per line. The proof-point email variant quotes one word for word; leave empty if you don't have any yet."),
         h("div", { class: "form-grid" }, field("Min employees", min), field("Max employees", max)),
         field("Primary buyer roles", primary, "Comma separated, e.g. CIO, IT Director, HR Director"),
         field("Secondary buyer roles", secondary, "Comma separated"),
@@ -1094,6 +1098,7 @@
             value_proposition: value.value.trim() || null,
             knowledge_base: knowledge.value.trim() || null,
             booking_url: booking.value.trim() || null,
+            proof_points: proofs.value.split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 8),
             employee_min: numOrNull(min.value),
             employee_max: numOrNull(max.value),
             primary_buyer_roles: csv(primary.value),
@@ -2841,6 +2846,11 @@
         ? h("div", null, h("div", { class: "email-preview" }, h("strong", null, draft.subject), "\n\n", draft.body))
         : [
             item.draft_note ? h("p", { class: item.draft_source === "AI" ? "muted small" : "warn-note small" }, item.draft_note) : null,
+        item.variant ? h("p", { class: "muted small" }, `Style: ${VARIANT_SHORT[item.variant] || item.variant}`) : null,
+        (item.ai_tells || []).length
+          ? h("div", { class: "warn-note small" }, "Reads as machine-written; consider rewording: ",
+            item.ai_tells.map((t) => `${t.label} (“${t.text}”)`).join("; "))
+          : null,
         field("Subject", subject),
             field("Body", body),
             field("Call to action", cta),
@@ -3919,6 +3929,19 @@
     );
   }
 
+  function sendingDetailsCard(address, manage) {
+    const box = h("textarea", { rows: 3, maxlength: 300, disabled: !manage, placeholder: "Company name, street, city, country" });
+    box.value = address || "";
+    const save = h("button", { class: "btn", disabled: !manage }, "Save address");
+    save.onclick = () => run(save, async () => { await put("/sending-settings", { postal_address: box.value.trim() || null }); }, "Address saved");
+    return h("div", { class: "card" },
+      h("h2", null, "Postal address in emails"),
+      h("p", { class: "muted small" }, "Anti-spam laws in many countries require a postal address in every marketing email. It's printed in small text under the unsubscribe line. Use the company address from your website or privacy policy, never a home address."),
+      !address ? h("p", { class: "warn-note small" }, "Not set yet: emails go out without an address.") : null,
+      field("Address", box),
+      manage ? h("div", { class: "row" }, save) : h("p", { class: "muted small" }, "Only organization admins can change it."));
+  }
+
   async function viewTeam() {
     const data = await get("/team");
     const manage = data.can_manage;
@@ -3973,6 +3996,7 @@
             ], data.invites))
         : null,
       planCard(data.plan),
+      sendingDetailsCard(data.postal_address, manage),
     );
   }
 
@@ -5098,6 +5122,32 @@
     return clean.length > max ? clean.slice(0, max - 1) + "…" : clean;
   };
 
+  const VARIANT_SHORT = { V1: "V1 · your usual style", V2: "V2 · their news + free sample", V3: "V3 · customer result + call", V4: "V4 · 1-2-3 reply menu" };
+
+  function variantResultsCard() {
+    const box = h("div", { class: "card" }, h("h2", null, "Which email style works"), h("p", { class: "muted small" }, "Loading…"));
+    soft(get("/agent/variant-results"), []).then((rows) => {
+      clear(box);
+      box.append(h("h2", null, "Which email style works"));
+      if (!rows.length) {
+        box.append(h("p", { class: "muted small" }, "Results appear here once emails from runs with style testing have been sent. Counted: positive replies (interested, asked a question, asked to meet) and meetings booked, not opens."));
+        return;
+      }
+      rows.forEach((p) => {
+        box.append(
+          h("h3", null, p.product_name || "Product"),
+          table([
+            { label: "Style", render: (v) => h("span", { title: v.label }, VARIANT_SHORT[v.variant] || v.variant) },
+            { label: "Sent", render: (v) => String(v.sent) },
+            { label: "Positive replies", render: (v) => `${v.positives}${v.positive_rate != null ? ` (${v.positive_rate}%)` : ""}` },
+            { label: "Meetings", render: (v) => String(v.meetings) },
+          ], p.variants),
+          h("p", { class: p.verdict.status === "WINNER" ? "small" : "muted small" }, p.verdict.text));
+      });
+    });
+    return box;
+  }
+
   async function viewAgent() {
     const [productList, runs] = await Promise.all([products(true), get("/agent/runs")]);
     const active = productList.filter((p) => p.status === "ACTIVE");
@@ -5105,6 +5155,7 @@
     const productPick = select([{ value: "", label: "From the instruction" }, ...active.map((p) => ({ value: p.id, label: p.name }))]);
     const count = input({ type: "number", min: 1, max: 50, placeholder: "From the instruction (default 5)" });
     const budget = input({ type: "number", min: 0, max: 1000, placeholder: "Automatic: 13 per company" });
+    const testVariants = h("input", { type: "checkbox", checked: true });
     const understood = h("p", { class: "muted small" });
     let timer = null;
     instruction.oninput = () => {
@@ -5123,6 +5174,7 @@
       if (budget.value !== "") body.credit_budget = Number(budget.value);
       if (productPick.value) body.product_id = productPick.value;
       if (count.value) body.count = Number(count.value);
+      body.test_variants = testVariants.checked;
       const created = await post("/agent/runs", body);
       location.hash = `#/agent/${created.id}`;
     });
@@ -5136,8 +5188,10 @@
           field("Number of companies", count),
           field("Paid credit budget", budget, "Hunter and email-check credits this run may use; 0 = free sources only."),
         ),
+        h("label", { class: "check" }, testVariants, " Test email styles: rotate your usual style with three shorter variants to learn which gets more meetings"),
         h("div", { class: "row" }, startBtn),
       ),
+      variantResultsCard(),
       h("div", { class: "card" },
         h("h2", null, "Runs"),
         table(
@@ -5289,7 +5343,9 @@
         field("Signature", sigPick),
         mediaPick.el,
         item.needs_lawful_basis
-          ? h("div", { class: "row" }, field("Lawful basis (Saudi/Egypt PDPL)", basis), field("How and when it was obtained", source))
+          ? h("div", null,
+            item.prior_consent_required ? h("p", { class: "warn-note small" }, `${item.country} requires the person's prior consent even for business email. Approve only with "Consent" and how it was given.`) : null,
+            h("div", { class: "row" }, field(item.prior_consent_required ? "Lawful basis" : "Lawful basis (Saudi/Egypt PDPL)", basis), field("How and when it was obtained", source)))
           : null,
         h("div", { class: "row" }, approveBtn, rewriteBtn, rejectBtn),
       );

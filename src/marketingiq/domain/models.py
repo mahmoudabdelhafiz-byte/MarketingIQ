@@ -163,6 +163,8 @@ class Organization(Base, TimestampMixin):
     website: Mapped[str | None] = mapped_column(String(300))
     country_code: Mapped[str | None] = mapped_column(String(2))
     signup_note: Mapped[str | None] = mapped_column(String(1000))
+    # Postal address printed under the opt-out line of every outreach email.
+    postal_address: Mapped[str | None] = mapped_column(String(300))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
@@ -205,6 +207,9 @@ class Product(Base, TimestampMixin):
     # Reply assistant: facts it may answer from (FAQ, pricing notes, links) and a booking page.
     knowledge_base: Mapped[str | None] = mapped_column(Text)
     booking_url: Mapped[str | None] = mapped_column(String(500))
+    # Results from real customers ("cut truck waiting time by 30% at X"), one per line in the
+    # UI. Used word for word by the proof-point email variant; never invented by the AI.
+    proof_points: Mapped[list[str] | None] = mapped_column(JSON)
     employee_min: Mapped[int | None] = mapped_column(Integer)
     employee_max: Mapped[int | None] = mapped_column(Integer)
     primary_buyer_roles: Mapped[list[str]] = mapped_column(JSON, default=list)

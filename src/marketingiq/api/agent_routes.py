@@ -29,6 +29,8 @@ class StartRequest(BaseModel):
     countries: list[str] | None = Field(default=None, max_length=6)
     # Omitted: 13 credits per company asked for (a full people search each), up to 1000.
     credit_budget: int | None = Field(default=None, ge=0, le=1000)
+    # Rotate the first email between test variants (V1 is your usual style).
+    test_variants: bool = True
 
 
 class FromOpportunitiesRequest(BaseModel):
@@ -68,6 +70,7 @@ def run_output(run: AgentRun, *, full: bool = True) -> dict[str, Any]:
         "target_count": run.target_count,
         "countries": run.countries,
         "credit_budget": run.credit_budget,
+        "test_variants": run.test_variants,
         "credits_used": run.credits_used,
         "credits_per_company": CREDITS_PER_COMPANY,
         "status": run.status.value if hasattr(run.status, "value") else run.status,
@@ -132,8 +135,17 @@ def register_agent_routes(
             count=body.count,
             countries=body.countries,
             credit_budget=body.credit_budget,
+            test_variants=body.test_variants,
         )
         return run_output(run)
+
+    @app.get(base + "/variant-results")
+    def variant_results_view(context: Tenant, db: DB, days: int = 180):
+        from marketingiq.application.authorization import Permission, require_permission
+        from marketingiq.application.variant_results import variant_results
+
+        require_permission(context, Permission.READ)
+        return variant_results(db, context.organization_id, days=max(7, min(days, 730)))
 
     @app.post(base + "/runs/from-opportunities", status_code=201)
     def start_from_opportunities(

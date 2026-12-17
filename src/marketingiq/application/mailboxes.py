@@ -540,3 +540,11 @@ def _smtp_problem(error: Exception) -> str:
     if isinstance(error, OutboundProviderRejected):
         return "REJECTED"
     return "SERVER_UNREACHABLE"
+
+
+def organization_postal_address(session: Session, organization_id: str) -> str | None:
+    """The address printed under the opt-out line of the organization's outreach emails."""
+    from marketingiq.domain.models import Organization
+
+    organization = session.get(Organization, organization_id)
+    return (organization.postal_address or None) if organization else None
