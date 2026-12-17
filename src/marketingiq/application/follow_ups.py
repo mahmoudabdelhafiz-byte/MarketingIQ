@@ -28,6 +28,7 @@ from marketingiq.application.decision_makers import targeting_block_reason
 from marketingiq.application.email_policy import is_sendable
 from marketingiq.application.errors import ConflictError, NotFoundError
 from marketingiq.application.languages import DEFAULT_LANGUAGE, draft_language, pack
+from marketingiq.application.mailboxes import organization_postal_address
 from marketingiq.application.outbound import OutboundSenderRegistry
 from marketingiq.application.signatures import default_signature
 from marketingiq.application.tenant import TenantContext
@@ -636,6 +637,7 @@ def _deliver(
                 language=_item_language(session, item),
                 signature_html=signature.html if signature else None,
                 signature_text=signature.text if signature else None,
+                postal_address=organization_postal_address(session, item.organization_id),
             )
         )
         if not result.accepted:

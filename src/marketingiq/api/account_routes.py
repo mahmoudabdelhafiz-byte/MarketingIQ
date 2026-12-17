@@ -22,6 +22,7 @@ from marketingiq.application.accounts import (
 from marketingiq.application.auth import create_access_token, decode_access_token
 from marketingiq.application.calendar_tokens import TokenCipher
 from marketingiq.application.data_keys import DataKeyService
+from marketingiq.application.errors import AuthorizationError
 from marketingiq.application.login_throttle import (
     LoginThrottled,
     LoginThrottlePolicy,
@@ -95,6 +96,11 @@ class InviteBody(BaseModel):
 
 class RoleBody(BaseModel):
     role: str = Field(max_length=32)
+
+
+class SendingSettingsBody(BaseModel):
+    # Printed under the opt-out line of every outreach email (anti-spam laws require it).
+    postal_address: str | None = Field(default=None, max_length=300)
 
 
 class MailboxBody(BaseModel):
@@ -252,7 +258,20 @@ def register_account_routes(
             "invites": svc.invites() if is_admin else [],
             "plan": plan_summary(db, organization, svc.now),
             "can_manage": is_admin,
+            "postal_address": organization.postal_address,
         }
+
+    @app.put(prefix + "/sending-settings")
+    def save_sending_settings(body: SendingSettingsBody, context: Tenant, db: DB):
+        if context.role.value != "ORGANIZATION_ADMIN":
+            raise AuthorizationError("Only organization admins can change sending settings")
+        organization = db.get(Organization, context.organization_id)
+        text = "\n".join(
+            " ".join(line.split()) for line in (body.postal_address or "").splitlines()
+        ).strip()
+        organization.postal_address = text[:300] or None
+        db.flush()
+        return {"postal_address": organization.postal_address}
 
     @app.post(prefix + "/team/invites", status_code=201)
     def invite(body: InviteBody, context: Tenant, db: DB):

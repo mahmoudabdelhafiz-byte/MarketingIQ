@@ -65,12 +65,17 @@ class ProductWrite(Schema):
     criteria: list[Criterion] = Field(default_factory=list, max_length=100)
     primary_buyer_roles: list[str] = Field(default_factory=list, max_length=20)
     secondary_buyer_roles: list[str] = Field(default_factory=list, max_length=20)
+    # Real customer results, one per item; used word for word in the proof-point email.
+    proof_points: list[str] | None = Field(default=None, max_length=8)
 
     @model_validator(mode="after")
     def validate_employee_range(self):
         if self.employee_min is not None and self.employee_max is not None:
             if self.employee_min > self.employee_max:
                 raise ValueError("employee_min must not exceed employee_max")
+        if self.proof_points is not None:
+            cleaned = [" ".join(p.split())[:300] for p in self.proof_points]
+            self.proof_points = [p for p in cleaned if p] or None
         return self
 
 

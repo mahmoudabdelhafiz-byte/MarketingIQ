@@ -56,6 +56,12 @@ def consent_countries() -> set[str]:
     return {part.strip().upper() for part in raw.split(",") if part.strip()}
 
 
+def strict_consent_countries() -> set[str]:
+    """Countries where even B2B cold email needs the person's prior consent (Germany, Italy)."""
+    raw = os.getenv("STRICT_CONSENT_COUNTRIES", "DE,IT")
+    return {part.strip().upper() for part in raw.split(",") if part.strip()}
+
+
 def sender_name() -> str:
     return os.getenv("OUTREACH_SENDER_NAME", "").strip() or "Barmageyat"
 

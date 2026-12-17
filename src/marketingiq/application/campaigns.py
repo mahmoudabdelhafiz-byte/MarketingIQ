@@ -61,6 +61,16 @@ ALIGNED_ROLE_MATCHES = {
 _BULLET = re.compile(r"^\s*(?:[-*•▪◦·]|\d{1,2}[.)])\s+(.+)$")
 
 
+def product_proof_points(product: Product, limit: int = 5) -> list[str]:
+    """Customer results the product owner entered; used word for word, never invented."""
+    out: list[str] = []
+    for item in product.proof_points or []:
+        text = " ".join(str(item).split())[:300]
+        if text and text not in out:
+            out.append(text)
+    return out[:limit]
+
+
 def product_capabilities(product: Product, limit: int = 4) -> list[str]:
     """Short capability lines from the product's knowledge base (its bullet points)."""
 

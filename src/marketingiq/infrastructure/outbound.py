@@ -20,8 +20,11 @@ from marketingiq.domain.outbound import (
 from marketingiq.infrastructure.env import env_text
 
 
-def unsubscribe_footer(body: str, unsubscribe_url: str, language: str = "en") -> str:
-    return f"{body.rstrip()}\n\n--\n{pack(language).unsubscribe}\n{unsubscribe_url}\n"
+def unsubscribe_footer(
+    body: str, unsubscribe_url: str, language: str = "en", postal_address: str | None = None
+) -> str:
+    address = f"{postal_address.strip()}\n" if postal_address and postal_address.strip() else ""
+    return f"{body.rstrip()}\n\n--\n{pack(language).unsubscribe}\n{unsubscribe_url}\n{address}"
 
 
 def media_html(media: tuple[EmailMedia, ...]) -> str:
@@ -79,9 +82,10 @@ def html_email(
     unsubscribe_url: str | None,
     language: str = "en",
     media: tuple[EmailMedia, ...] = (),
+    postal_address: str | None = None,
 ) -> str:
     """The HTML part: the (plain) body as paragraphs, product images or videos, the saved
-    signature and the opt-out line."""
+    signature, the opt-out line and the sender's postal address."""
 
     rtl = pack(language).rtl
     paragraphs = [p.strip() for p in body.strip().split("\n\n") if p.strip()]
@@ -99,6 +103,12 @@ def html_email(
             f'<a href="{html.escape(unsubscribe_url, quote=True)}" style="color:#6b7280">'
             f"{html.escape(unsubscribe_url)}</a></p>"
         )
+        if postal_address and postal_address.strip():
+            footer += (
+                '<p style="margin:4px 0 0;font-size:12px;color:#6b7280">'
+                + "<br>".join(html.escape(line) for line in postal_address.strip().splitlines())
+                + "</p>"
+            )
     direction = ' dir="rtl"' if rtl else ""
     return (
         f'<!doctype html><html><body{direction} style="margin:0">'
@@ -174,7 +184,9 @@ class SMTPEmailSender:
             # RFC 2369 / RFC 8058 one-click unsubscribe, required by major mailbox providers.
             email["List-Unsubscribe"] = f"<{message.unsubscribe_url}>"
             email["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
-            body = unsubscribe_footer(body, message.unsubscribe_url, message.language)
+            body = unsubscribe_footer(
+                body, message.unsubscribe_url, message.language, message.postal_address
+            )
         email.set_content(body)
         if message.signature_html or message.media:
             email.add_alternative(
@@ -184,6 +196,7 @@ class SMTPEmailSender:
                     message.unsubscribe_url,
                     message.language,
                     message.media,
+                    message.postal_address,
                 ),
                 subtype="html",
             )

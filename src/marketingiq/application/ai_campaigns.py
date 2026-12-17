@@ -1,16 +1,19 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from marketingiq.application import ai_tells
 from marketingiq.application.authorization import Permission, require_permission
 from marketingiq.application.campaigns import (
     ALIGNED_ROLE_MATCHES,
     DEFAULT_CTA,
     CampaignDraftService,
     product_capabilities,
+    product_proof_points,
 )
 from marketingiq.application.decision_makers import targeting_block_reason
 from marketingiq.application.errors import ConflictError, NotFoundError
@@ -80,6 +83,7 @@ class GroundedAICampaignService:
         call_to_action: str | None = None,
         fallback_to_deterministic: bool = True,
         language: str | None = None,
+        variant: str = "V1",
     ) -> CampaignDraft:
         require_permission(self.tenant, Permission.GENERATE_CAMPAIGN_DRAFT)
         relationship = self.base._relationship(relationship_id)
@@ -131,6 +135,8 @@ class GroundedAICampaignService:
             sender_title=sender.title,
             sender_company=sender.company,
             product_capabilities=tuple(product_capabilities(product)),
+            variant=variant,
+            proof_points=tuple(product_proof_points(product)),
         )
         attempt = CampaignAIGenerationAttempt(
             organization_id=self.tenant.organization_id,
@@ -154,6 +160,10 @@ class GroundedAICampaignService:
             if not within_allowance(self.session, self.tenant.organization_id, AI, self.now):
                 raise CampaignAIProviderError("PLAN_LIMIT_AI")
             result = self.provider.generate(request)
+            # Fix machine-like phrasing that is safe to fix (dashes, stock openers).
+            result = replace(
+                result, subject=ai_tells.clean(result.subject), body=ai_tells.clean(result.body)
+            )
             self._validate_ai_result(
                 result.subject,
                 result.body,
@@ -200,6 +210,7 @@ class GroundedAICampaignService:
             body=result.body.strip(),
             call_to_action=cta,
             message_angle="AI_GROUNDED_ROLE_ALIGNMENT",
+            variant=variant,
             personalization_snapshot={
                 "company_id": relationship.company_id,
                 "product_id": product.id,
@@ -208,6 +219,8 @@ class GroundedAICampaignService:
                 "recommended_buyer_role": qualification.recommended_buyer_role,
                 "buyer_role_match": contact.buyer_role_match.value,
                 "generation_mode": "AI_ASSISTED",
+                "variant": variant,
+                "ai_tells": ai_tells.check(result.subject, result.body),
                 "language": draft_language,
                 "requested_language": language or AUTO,
             },
@@ -317,7 +330,10 @@ class GroundedAICampaignService:
             raise ValueError("AI output is not in the requested language")
         allowed = {fact.fact_key for fact in facts}
         # The model sometimes lists the prompt's own fields (company_name, ...) as "facts used".
-        unknown = set(used_fact_keys) - allowed - PROMPT_FIELDS
+        unknown = {
+            key for key in set(used_fact_keys) - allowed - PROMPT_FIELDS
+            if not key.startswith("proof:")
+        }
         if unknown:
             raise ValueError(
                 "AI referenced unsupported grounding keys: " + ", ".join(sorted(unknown))[:150]
