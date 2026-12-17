@@ -300,3 +300,35 @@ def test_plan_allowances(platform):
         assert not within_allowance(session, home.id, AI)
         with pytest.raises(PlanLimitReached, match="PLAN_LIMIT_AI"):
             ensure_allowance(session, home.id, AI)
+
+
+def test_public_domain_check(platform, monkeypatch):
+    from marketingiq.infrastructure import domain_health
+
+    records = {
+        ("acme.test", "MX"): ["1 smtp.google.com."],
+        ("acme.test", "TXT"): ["v=spf1 include:_spf.google.com ~all"],
+    }
+    monkeypatch.setattr(
+        domain_health, "doh_lookup", lambda: lambda name, rtype: records.get((name, rtype), [])
+    )
+    client = platform["client"]
+    page = client.get("/email-check")
+    assert page.status_code == 200 and "/static/email-check.js" in page.text
+    assert "{{" not in page.text
+    assert "innerHTML" not in client.get("/static/email-check.js").text
+    assert "/email-check" in client.get("/").text
+
+    url = "/api/v1/public/domain-check"
+    result = client.post(url, json={"domain": "https://www.Acme.test/contact"}).json()
+    assert result["domain"] == "acme.test"
+    assert result["provider"] == "Google Workspace"  # guessed from MX, no SMTP host given
+    checks = {c["key"]: c["status"] for c in result["checks"]}
+    assert checks["spf"] == "pass" and checks["dmarc"] == "fail"
+    assert client.post(url, json={"domain": "sales@acme.test"}).json()["domain"] == "acme.test"
+
+    for bad in ("localhost", "10.0.0.1", "not a domain", "a..b.test"):
+        assert client.post(url, json={"domain": bad}).status_code == 400
+
+    codes = [client.post(url, json={"domain": "acme.test"}).status_code for _ in range(10)]
+    assert 429 in codes  # 10 checks per domain an hour

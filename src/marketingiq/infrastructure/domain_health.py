@@ -109,6 +109,33 @@ def provider_for(smtp_host: str | None) -> tuple[str | None, str | None, tuple[s
     return None, None, ()
 
 
+def mx_provider_hint(mx_hosts: str) -> str:
+    """Map MX hosts to the SMTP host names ``provider_for`` understands."""
+    hosts = mx_hosts.lower()
+    if "google.com" in hosts or "googlemail.com" in hosts:
+        return "smtp.gmail.com"
+    if "outlook.com" in hosts or "microsoft" in hosts:
+        return "smtp.office365.com"
+    if "zoho" in hosts:
+        return "smtp.zoho.com"
+    if "titan.email" in hosts:
+        return "smtp.titan.email"
+    return ""
+
+
+def normalize_domain(value: str) -> str | None:
+    """A bare domain from what a visitor typed (an address, a URL or a domain)."""
+    text = (value or "").strip().lower()
+    if "@" in text:
+        text = text.rsplit("@", 1)[-1]
+    text = re.sub(r"^[a-z]+://", "", text).split("/", 1)[0].split(":", 1)[0]
+    text = text.removeprefix("www.").strip(".")
+    label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    if len(text) > 253 or not re.fullmatch(rf"(?:{label}\.)+[a-z]{{2,63}}", text):
+        return None
+    return text
+
+
 def check_domain(
     from_email: str,
     smtp_host: str | None = None,
@@ -128,6 +155,13 @@ def check_domain(
         )
         return {"domain": domain, "score": None, "checks": [check.as_dict()]}
     provider, spf_include, selectors = provider_for(smtp_host)
+    if provider is None:
+        # No SMTP host known (the public checker): guess the provider from the MX records.
+        try:
+            hosts = " ".join(resolve(domain, "MX"))
+        except DNSLookupError:
+            hosts = ""
+        provider, spf_include, selectors = provider_for(mx_provider_hint(hosts))
     checks: list[Check] = []
     for fn in (_mx, _spf, _dkim, _dmarc):
         try:
