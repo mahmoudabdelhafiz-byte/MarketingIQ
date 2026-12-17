@@ -3,6 +3,7 @@ and the platform owner's organization admin."""
 
 
 import os
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Annotated, Any
@@ -68,6 +69,11 @@ class SignupBody(BaseModel):
     website: str | None = Field(default=None, max_length=300)
     country_code: str | None = Field(default=None, max_length=2)
     note: str | None = Field(default=None, max_length=1000)
+
+
+class DomainCheckBody(BaseModel):
+    domain: str = Field(min_length=3, max_length=320)
+    dkim_selector: str | None = Field(default=None, max_length=63)
 
 
 class TokenBody(BaseModel):
@@ -193,6 +199,21 @@ def register_account_routes(
         db.commit()  # keep the count even if the request is rejected below
         accounts(db).signup(SignupRequest(**body.model_dump()))
         return {"status": "PENDING"}
+
+    @app.post("/api/v1/public/domain-check")
+    def public_domain_check(body: DomainCheckBody, request: Request, db: DB):
+        """The free "Is your email going to spam?" check on the public site (no sign-in)."""
+        from marketingiq.infrastructure.domain_health import check_domain, normalize_domain
+
+        domain = normalize_domain(body.domain)
+        if domain is None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "DOMAIN_INVALID")
+        throttled(db, "domain-check", domain, request, 10)
+        db.commit()  # keep the count even if the lookup fails below
+        selector = (body.dkim_selector or "").strip().lower()
+        if selector and not re.fullmatch(r"[a-z0-9._-]{1,63}", selector):
+            selector = ""
+        return check_domain(f"postmaster@{domain}", None, selector or None)
 
     @app.post("/api/v1/auth/verify-email")
     def verify_email(body: TokenBody, db: DB):

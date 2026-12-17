@@ -641,6 +641,11 @@ def _register_web_routes(app: FastAPI, session_dependency) -> None:
     for path in ("/signup", "/verify-email", "/forgot-password", "/reset-password", "/join"):
         app.add_api_route(path, account_page, include_in_schema=False, methods=["GET"])
 
+    @app.get("/email-check", include_in_schema=False)
+    def email_check_page():
+        """Free public "Will your emails reach the inbox?" check (SPF, DKIM, DMARC, MX)."""
+        return page("email-check.html")
+
     @app.get("/book/{slug}", include_in_schema=False)
     def booking_page(slug: str):
         """Public meeting booking page (times come from /api/v1/public/booking/{slug})."""

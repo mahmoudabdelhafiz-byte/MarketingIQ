@@ -223,3 +223,5 @@ p { margin: 0 0 1em; }
 
 /* Second word of the product name, in the logo's orange. */
 .name-accent { color: #f58220; }
+.hero .free-check { margin-top: 8px; }
+.free-check a { color: var(--orange-2); }
