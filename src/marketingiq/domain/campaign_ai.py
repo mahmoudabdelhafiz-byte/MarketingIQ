@@ -46,6 +46,9 @@ class CampaignAIRequest:
     sender_title: str | None = None
     sender_company: str | None = None
     product_capabilities: tuple[str, ...] = ()
+    # Test variant (V1 control; V2 signal + done-for-you offer; V3 proof + call; V4 menu).
+    variant: str = "V1"
+    proof_points: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

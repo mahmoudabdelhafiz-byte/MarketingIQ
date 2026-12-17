@@ -68,6 +68,8 @@ class OutboundMessage:
     signature_text: str | None = None
     # Product images and videos chosen for this email.
     media: tuple[EmailMedia, ...] = ()
+    # The sending organization's postal address, printed under the opt-out line.
+    postal_address: str | None = None
 
 
 @dataclass(frozen=True)

@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -29,6 +30,8 @@ from marketingiq.infrastructure.llm_clients import (
 from marketingiq.prompts import load_prompt
 
 _PROMPT = load_prompt("campaign-email")
+VARIANTS = ("V1", "V2", "V3", "V4")
+_VARIANT_RULE = re.compile(r"^V[1-9]:")
 PROMPT_VERSION = _PROMPT.ref
 DEFAULT_MODEL = DEFAULT_MODELS[(AIFeature.CAMPAIGN, AIProviderName.OPENAI)]
 RESPONSES_URL = OPENAI_RESPONSES_URL
@@ -113,6 +116,8 @@ def request_fingerprint(request: CampaignAIRequest) -> str:
         "calendar_note": request.calendar_note,
         "sender": [request.sender_name, request.sender_title, request.sender_company],
         "capabilities": list(request.product_capabilities),
+        "variant": request.variant,
+        "proof_points": list(request.proof_points),
     }
     return hashlib.sha256(
         json.dumps(safe, ensure_ascii=False, sort_keys=True).encode("utf-8")
@@ -122,9 +127,16 @@ def request_fingerprint(request: CampaignAIRequest) -> str:
 def _prompt(request: CampaignAIRequest) -> str:
     facts = [{"key": fact.fact_key, "value": fact.value} for fact in request.grounding_facts]
     signals = [{"key": fact.fact_key, "quote": fact.value} for fact in request.buying_signals]
+    variant = request.variant if request.variant in VARIANTS else "V1"
+    rules = [
+        rule
+        for rule in _PROMPT.rules
+        if not _VARIANT_RULE.match(rule) or rule.startswith(f"{variant}:")
+    ]
     instructions = {
         "task": "Draft a first B2B email to this person using only the supplied data.",
-        "rules": list(_PROMPT.rules),
+        "variant": variant,
+        "rules": rules,
         "recipient_first_name": request.recipient_first_name or "there",
         "buyer_role": request.buyer_role,
         "company_name": request.company_name,
@@ -140,5 +152,9 @@ def _prompt(request: CampaignAIRequest) -> str:
         "calendar_note": request.calendar_note,
         "approved_facts": facts,
         "buying_signals": signals,
+        "proof_points": [
+            {"key": f"proof:{index}", "text": text}
+            for index, text in enumerate(request.proof_points, start=1)
+        ],
     }
     return json.dumps(instructions, ensure_ascii=False, separators=(",", ":"))

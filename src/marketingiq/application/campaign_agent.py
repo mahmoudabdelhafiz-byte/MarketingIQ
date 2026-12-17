@@ -46,7 +46,7 @@ from marketingiq.application.orchestration import (
 from marketingiq.application.outbound import OutboundSenderRegistry, OutboundSendService
 from marketingiq.application.playbooks import Playbook, playbook_for_product
 from marketingiq.application.research import ProviderRegistry
-from marketingiq.application.sequences import consent_countries
+from marketingiq.application.sequences import consent_countries, strict_consent_countries
 from marketingiq.application.signatures import resolve_signature
 from marketingiq.application.tenant import TenantContext
 from marketingiq.application.unsubscribe import UnsubscribeLinks
@@ -173,6 +173,7 @@ class CampaignAgentService:
         count: int | None = None,
         countries: list[str] | None = None,
         credit_budget: int | None = None,
+        test_variants: bool = True,
     ) -> AgentRun:
         for permission in (
             Permission.IMPORT_COMPANIES,
@@ -211,6 +212,7 @@ class CampaignAgentService:
             status=AgentRunStatus.RUNNING,
             items=[],
             events=[],
+            test_variants=test_variants,
         )
         self.session.add(run)
         self.session.flush()
@@ -231,6 +233,7 @@ class CampaignAgentService:
         *,
         instruction: str | None = None,
         credit_budget: int | None = None,
+        test_variants: bool = True,
     ) -> AgentRun:
         """A run on companies chosen in advance (for example buying signals from the radar).
 
@@ -286,6 +289,7 @@ class CampaignAgentService:
             status=AgentRunStatus.RUNNING,
             items=items,
             events=[],
+            test_variants=test_variants,
         )
         self.session.add(run)
         self.session.flush()
@@ -552,10 +556,13 @@ class CampaignAgentService:
         draft, contact, last_error = None, None, None
         country = score.get("country")
         language = draft_language_for(country)
+        variant = self._next_variant(run, product, signals)
         for candidate in contacts[:3]:
             try:
                 with self.session.begin_nested():
-                    draft = ai.generate(rel_id, qualification.id, candidate.id, language=language)
+                    draft = ai.generate(
+                        rel_id, qualification.id, candidate.id, language=language, variant=variant
+                    )
                 contact = candidate
                 break
             except ConflictError as error:
@@ -584,7 +591,13 @@ class CampaignAgentService:
             score=score["score"],
             tier=score["tier"],
             country=country,
-            needs_lawful_basis=bool(country and country in consent_countries()),
+            needs_lawful_basis=bool(
+                country
+                and (country in consent_countries() or country in strict_consent_countries())
+            ),
+            prior_consent_required=bool(country and country in strict_consent_countries()),
+            variant=draft.variant,
+            ai_tells=(draft.personalization_snapshot or {}).get("ai_tells") or [],
             signals=[
                 {"label": s.get("label"), "quote": s.get("quote"), "url": s.get("source_url")}
                 for s in signals
@@ -637,6 +650,9 @@ class CampaignAgentService:
         source = (lawful_basis_source or "").strip() or None
         if item.get("needs_lawful_basis") and not (basis and source):
             raise ConflictError("AGENT_LAWFUL_BASIS_REQUIRED")
+        if item.get("prior_consent_required") and basis != "CONSENT":
+            # Germany and Italy require the person's prior consent even for B2B cold email.
+            raise ConflictError("AGENT_PRIOR_CONSENT_REQUIRED")
         if basis and basis not in {"CONSENT", "EXISTING_RELATIONSHIP", "LEGAL_REVIEWED"}:
             raise ConflictError("AGENT_LAWFUL_BASIS_INVALID")
         if signature_id:
@@ -733,6 +749,22 @@ class CampaignAgentService:
         name = "English" if language == "en" else "Arabic"
         self._event(run, "draft", f"{item['company']}: email rewritten in {name}.")
         return run
+
+    def _next_variant(self, run: AgentRun, product: Product, signals: list[dict]) -> str:
+        """Rotate first-email variants within a run: V1 (your usual style) first, then V2
+        (needs a fresh signal), V3 (needs a proof point) and V4. Off: always V1."""
+        if not run.test_variants:
+            return "V1"
+        from marketingiq.application.campaigns import product_proof_points
+
+        eligible = ["V1"]
+        if signals:
+            eligible.append("V2")
+        if product_proof_points(product):
+            eligible.append("V3")
+        eligible.append("V4")
+        drafted = sum(1 for i in run.items or [] if i.get("variant"))
+        return eligible[drafted % len(eligible)]
 
     def _draft_origin(self, draft_id: str) -> dict[str, Any]:
         """Whether the AI wrote the draft or the template was used, and why."""
