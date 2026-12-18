@@ -1674,3 +1674,5 @@ body.public {
 .wa-body { white-space: pre-wrap; word-break: break-word; }
 .wa-meta { margin-top: 4px; font-size: 0.75rem; color: var(--muted); text-align: right; }
 @media (max-width: 760px) { .wa-layout { grid-template-columns: 1fr; } }
+
+.industry-list { max-height: 220px; overflow-y: auto; border: 1px solid var(--line, #e3e6ea); border-radius: 8px; padding: 8px 12px; margin-top: 8px; display: grid; gap: 4px; }

@@ -1786,13 +1786,48 @@
     const limit = input({ type: "number", min: 1, max: 50, value: Math.min(5, rows.length || 5) });
     const variants = h("input", { type: "checkbox", checked: true });
     const cost = h("p", { class: "muted small" });
+    // Industry filter: one checkbox per industry in the list; terminal and port ones start ticked.
+    const counts = new Map();
+    rows.forEach((c) => {
+      const key = (c.industry || "").trim() || "(no industry)";
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    const industries = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    const isTerminal = (name) => /terminal|port|dry port|inland/i.test(name);
+    const anyTerminal = industries.some(([name]) => isTerminal(name));
+    const boxes = industries.map(([name, n]) => {
+      const box = h("input", { type: "checkbox", checked: anyTerminal ? isTerminal(name) : true });
+      box.addEventListener("change", () => update());
+      return [name, box, h("label", { class: "check" }, box, ` ${name} (${n})`)];
+    });
+    const setAll = (fn) => {
+      boxes.forEach(([name, box]) => (box.checked = fn(name)));
+      update();
+    };
+    const industryField = h(
+      "div",
+      { class: "field" },
+      h("label", null, "Industry"),
+      h(
+        "div",
+        { class: "row" },
+        h("button", { class: "btn small", type: "button", onclick: () => setAll(isTerminal) }, "Terminals and ports only"),
+        h("button", { class: "btn small", type: "button", onclick: () => setAll(() => true) }, "All"),
+        h("button", { class: "btn small", type: "button", onclick: () => setAll(() => false) }, "None"),
+      ),
+      h("div", { class: "industry-list" }, boxes.map(([, , label]) => label)),
+    );
     const pick = () => {
       const max = Math.max(1, Math.min(50, Number(limit.value) || 5));
-      return rows.filter((c) => !fresh.checked || (c.lifecycle_status || "discovered").toLowerCase() === "discovered").slice(0, max);
+      const allowed = new Set(boxes.filter(([, box]) => box.checked).map(([name]) => name));
+      return rows
+        .filter((c) => allowed.has((c.industry || "").trim() || "(no industry)"))
+        .filter((c) => !fresh.checked || (c.lifecycle_status || "discovered").toLowerCase() === "discovered")
+        .slice(0, max);
     };
     const update = () => {
       const n = pick().length;
-      cost.textContent = `${n} compan${n === 1 ? "y" : "ies"}, in the order shown. Up to ${n * 13} paid credits for finding decision makers and verifying emails (about 13 per company); already-researched companies are not charged again. Nothing is sent until you approve each email.`;
+      cost.textContent = n === 0 ? "No companies match these choices." : `${n} compan${n === 1 ? "y" : "ies"}, in the order shown. Up to ${n * 13} paid credits for finding decision makers and verifying emails (about 13 per company); already-researched companies are not charged again. Nothing is sent until you approve each email.`;
     };
     [fresh, limit].forEach((el) => el.addEventListener("input", update));
     update();
@@ -1801,6 +1836,7 @@
       [
         h("p", { class: "muted small" }, query ? `From the ${rows.length} companies matching “${query}”.` : `From all ${rows.length} companies. Filter the list first (for example “Priority 1” or a country) to choose who goes first.`),
         h("div", { class: "form-grid" }, field("Product", product), field("How many", limit, "1–50 per run. Start small: each one uses paid credits.")),
+        industryField,
         h("label", { class: "check" }, fresh, " Only companies still marked “discovered” (skip ones you've already worked on)"),
         h("label", { class: "check" }, variants, " Test email styles (rotate the first email between variants)"),
         cost,
