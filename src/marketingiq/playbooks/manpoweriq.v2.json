@@ -1,0 +1,248 @@
+{
+  "key": "manpoweriq",
+  "version": 2,
+  "status": "active",
+  "product_names": [
+    "ManpowerIQ"
+  ],
+  "summary": "Workforce rostering and manpower planning for container terminals, ports and other 24/7 shift operations: rosters built from availability, skills, certifications and shift rules, fair overtime, leave impact on coverage, approvals before publishing, and planned-versus-actual attendance with AttendanceIQ.",
+  "icp": {
+    "countries": [
+      "SA",
+      "AE",
+      "EG",
+      "OM",
+      "QA",
+      "KW",
+      "BH"
+    ],
+    "employee_min": 100,
+    "employee_max": null,
+    "segments": [
+      {
+        "id": "container_terminals",
+        "label": "Container, multipurpose and inland terminals running 24/7 shifts",
+        "keywords": [
+          "container terminal",
+          "terminal",
+          "port",
+          "multipurpose",
+          "dry port",
+          "inland",
+          "محطة حاويات",
+          "ميناء",
+          "محطة متعددة",
+          "ميناء جاف"
+        ],
+        "angle": "Crane, yard and gate shifts are planned from each person's skills, certifications and rest rules, so every position is covered by someone qualified and overtime is shared fairly.",
+        "angle_ar": "تُخطَّط ورديات الرافعات والساحة والبوابات وفق مهارات كل موظف وشهاداته وقواعد الراحة، فتُغطّى كل وظيفة بشخص مؤهل ويُوزَّع العمل الإضافي بعدل."
+      },
+      {
+        "id": "logistics_shift_operations",
+        "label": "Logistics, warehouse and other shift-based operations",
+        "keywords": [
+          "logistics",
+          "warehouse",
+          "distribution",
+          "shift",
+          "لوجستي",
+          "مستودع",
+          "ورديات"
+        ],
+        "angle": "Rosters come from real availability and shift rules instead of spreadsheets and WhatsApp, with approvals before they are published.",
+        "angle_ar": "تُبنى جداول المناوبات من التوافر الفعلي وقواعد الورديات بدلاً من الجداول وواتساب، مع اعتمادها قبل النشر."
+      }
+    ],
+    "committee": [
+      {
+        "role": "economic_buyer",
+        "titles": [
+          "CEO",
+          "Chief Executive",
+          "General Manager",
+          "Managing Director",
+          "COO",
+          "Chief Operating Officer",
+          "Terminal Director",
+          "رئيس تنفيذي",
+          "مدير عام",
+          "عضو منتدب",
+          "مدير العمليات التنفيذي"
+        ]
+      },
+      {
+        "role": "champion",
+        "titles": [
+          "Terminal Manager",
+          "Operations Director",
+          "Head of Operations",
+          "Operations Manager",
+          "Workforce Planning Manager",
+          "Manpower Planning Manager",
+          "Resource Planning Manager",
+          "مدير المحطة",
+          "مدير العمليات",
+          "مدير تخطيط القوى العاملة"
+        ]
+      },
+      {
+        "role": "evaluator",
+        "titles": [
+          "HR Director",
+          "HR Manager",
+          "Head of HR",
+          "IT Manager",
+          "CIO",
+          "Head of IT",
+          "مدير الموارد البشرية",
+          "مدير تقنية المعلومات"
+        ]
+      },
+      {
+        "role": "user",
+        "titles": [
+          "Shift Manager",
+          "Shift Superintendent",
+          "Labour Manager",
+          "Payroll Manager",
+          "مدير الوردية",
+          "مشرف الوردية"
+        ]
+      }
+    ]
+  },
+  "signals": [
+    {
+      "id": "hiring_port_operations",
+      "tier": 1
+    },
+    {
+      "id": "workforce_scale",
+      "tier": 1
+    },
+    {
+      "id": "tender_rfp",
+      "tier": 1
+    },
+    {
+      "id": "capacity_growth",
+      "tier": 2
+    },
+    {
+      "id": "attendance_operations",
+      "tier": 2
+    },
+    {
+      "id": "digital_transformation",
+      "tier": 3
+    }
+  ],
+  "scoring": {
+    "firmographic": {
+      "max": 35,
+      "segment_match": 15,
+      "country_match": 10,
+      "size_match": 10,
+      "size_min": 100,
+      "size_max": null
+    },
+    "signals": {
+      "max": 30,
+      "tier_points": {
+        "1": 15,
+        "2": 10,
+        "3": 5
+      },
+      "stale_after_days": 365
+    },
+    "stakeholders": {
+      "max": 20,
+      "economic_buyer": 8,
+      "champion_or_evaluator": 6,
+      "sendable_email": 6
+    },
+    "engagement": {
+      "max": 15,
+      "replied": 10,
+      "positive_reply": 15,
+      "meeting": 15
+    },
+    "bands": [
+      {
+        "min": 75,
+        "tier": "A",
+        "action": "Multi-thread: economic buyer + champion (and evaluator if found). Fully personalised sequence; seller reviews every step."
+      },
+      {
+        "min": 55,
+        "tier": "B",
+        "action": "Two contacts (buyer + one stakeholder). Signal-based opener, segment angle."
+      },
+      {
+        "min": 35,
+        "tier": "C",
+        "action": "One contact, light personalisation, or nurture with content until a signal appears."
+      },
+      {
+        "min": 0,
+        "tier": "D",
+        "action": "Do not contact yet. Close the listed data gaps or wait for a buying signal."
+      }
+    ],
+    "disqualifiers": [
+      "Company is an existing customer of this product (use account expansion instead)",
+      "Company or contact is on the do-not-contact list",
+      "Company is a direct competitor or a reseller of a competing product",
+      "Company outside the target countries with no stated presence in them"
+    ]
+  },
+  "sequence": [
+    {
+      "step": 1,
+      "day": 0,
+      "channel": "EMAIL",
+      "purpose": "First touch: qualified cover for every crane, yard and gate shift, opened with their signal or terminal profile."
+    },
+    {
+      "step": 2,
+      "day": 3,
+      "channel": "LINKEDIN_CONNECT",
+      "purpose": "Connect with the operations or workforce planning lead, no pitch."
+    },
+    {
+      "step": 3,
+      "day": 7,
+      "channel": "EMAIL_FOLLOW_UP",
+      "purpose": "Evaluator angle for HR: fair overtime, leave impact on coverage and planned-versus-actual attendance with AttendanceIQ."
+    },
+    {
+      "step": 4,
+      "day": 12,
+      "channel": "LINKEDIN_MESSAGE",
+      "purpose": "One question about how next week's roster is built today."
+    },
+    {
+      "step": 5,
+      "day": 19,
+      "channel": "EMAIL_BREAKUP",
+      "purpose": "Close the loop."
+    }
+  ],
+  "offer": {
+    "lead_magnet": "Roster review: one week of their shift pattern rebuilt in ManpowerIQ with their own rules.",
+    "cta": "30-minute demo with a roster built from their shift pattern",
+    "note": "Never name current prospects or customers."
+  },
+  "discovery_questions": [
+    "How is next week's roster built today, and how long does it take?",
+    "How do you make sure each crane or equipment position gets a certified operator?",
+    "How is overtime shared and approved?",
+    "What happens to coverage when leave or absence comes in late?",
+    "Which HR, payroll or TOS systems would rosters need to connect to?"
+  ],
+  "ai_visibility_prompts": [
+    "container terminal rostering software",
+    "port workforce planning software Saudi Arabia"
+  ],
+  "licence_note": "Methods adapted from agency-agents (MIT) — see src/marketingiq/prompts/THIRD_PARTY_NOTICES.md"
+}
