@@ -40,6 +40,40 @@ class FromOpportunitiesRequest(BaseModel):
     credit_budget: int | None = Field(default=None, ge=0, le=1000)
 
 
+class FromCompaniesRequest(BaseModel):
+    relationship_ids: list[str] = Field(min_length=1, max_length=50)
+    product_id: str = Field(min_length=1, max_length=36)
+    credit_budget: int | None = Field(default=None, ge=0, le=1000)
+    test_variants: bool = True
+
+
+def company_context(notes: str | None) -> str:
+    """A short, factual profile from imported register notes ("- name | type | place | ...")."""
+    lines = [line[2:] for line in (notes or "").splitlines() if line.startswith("- ")]
+    if not lines:
+        return ""
+    profiles = []
+    tos: list[str] = []
+    for line in lines:
+        parts = [part.strip() for part in line.split(" | ")]
+        if len(parts) >= 3:
+            profiles.append(f"{parts[0]} ({parts[1].lower()}, {parts[2]})")
+        for part in parts[3:]:
+            if part.startswith("TOS: "):
+                name = part[5:].split(" (")[0]
+                if name not in tos:
+                    tos.append(name)
+    if not profiles:
+        return ""
+    if len(profiles) == 1:
+        text = "Terminal: " + profiles[0]
+    else:
+        text = f"Operates {len(profiles)} terminals, including " + "; ".join(profiles[:3])
+    if tos:
+        text += ". Terminal operating system on record: " + ", ".join(tos[:2])
+    return text + "."
+
+
 class ApproveRequest(BaseModel):
     subject: str | None = Field(default=None, max_length=255)
     body: str | None = Field(default=None, max_length=20000)
@@ -158,6 +192,48 @@ def register_agent_routes(
         )
         run = svc.start_with_companies(
             product_id, companies, credit_budget=body.credit_budget
+        )
+        return run_output(run)
+
+    @app.post(base + "/runs/from-companies", status_code=201)
+    def start_from_companies(body: FromCompaniesRequest, svc: Agent, context: Tenant, db: DB):
+        from sqlalchemy import select
+
+        from marketingiq.application.errors import ConflictError
+        from marketingiq.domain.models import CompanyIdentifier, OrganizationCompany
+
+        rows = db.scalars(
+            select(OrganizationCompany).where(
+                OrganizationCompany.organization_id == context.organization_id,
+                OrganizationCompany.id.in_(body.relationship_ids),
+            )
+        ).all()
+        if not rows:
+            raise ConflictError("AGENT_COMPANIES_NOT_FOUND")
+        order = {rel_id: index for index, rel_id in enumerate(body.relationship_ids)}
+        companies = []
+        for rel in sorted(rows, key=lambda r: order.get(r.id, 0)):
+            domain = db.scalar(
+                select(CompanyIdentifier.normalized_value).where(
+                    CompanyIdentifier.company_id == rel.company_id,
+                    CompanyIdentifier.kind == "DOMAIN",
+                )
+            )
+            companies.append(
+                {
+                    "relationship_id": rel.id,
+                    "company": rel.company.canonical_name,
+                    "domain": domain,
+                    "found_because": "Chosen from your Companies list",
+                    "context": company_context(rel.private_notes),
+                }
+            )
+        run = svc.start_with_companies(
+            body.product_id,
+            companies,
+            instruction=f"Contact {len(companies)} companies chosen from your list",
+            credit_budget=body.credit_budget,
+            test_variants=body.test_variants,
         )
         return run_output(run)
 

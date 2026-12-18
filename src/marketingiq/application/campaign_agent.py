@@ -268,6 +268,8 @@ class CampaignAgentService:
                 "company": c.get("company") or c.get("domain"),
                 "domain": c.get("domain"),
                 "found_because": (c.get("found_because") or "")[:500],
+                # Background the user gave about the company (e.g. its terminal profile).
+                "context": (c.get("context") or "")[:600] or None,
                 "source_urls": [u for u in (c.get("source_urls") or []) if u][:5],
                 "status": AgentItemStatus.QUEUED,
                 "note": None,
@@ -561,7 +563,12 @@ class CampaignAgentService:
             try:
                 with self.session.begin_nested():
                     draft = ai.generate(
-                        rel_id, qualification.id, candidate.id, language=language, variant=variant
+                        rel_id,
+                        qualification.id,
+                        candidate.id,
+                        language=language,
+                        variant=variant,
+                        account_context=item.get("context"),
                     )
                 contact = candidate
                 break

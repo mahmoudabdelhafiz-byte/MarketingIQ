@@ -87,6 +87,7 @@
   Object.assign(FRIENDLY_ERRORS, {
     PLAYBOOK_NOT_FOUND: "No playbook matches this product yet (playbooks exist for CardIQ, TechSelectAI, Unifyri, AttendanceIQ, ManpowerIQ, CCTVIQ, Yardsyncs, PortSyncs and Terminal Intelligence).",
     AGENT_PRODUCT_REQUIRED: "Pick the product, or name it in the instruction (for example \"for CardIQ\").",
+    AGENT_COMPANIES_NOT_FOUND: "Those companies are no longer in your list. Refresh the page and try again.",
     AGENT_COUNT_OUT_OF_RANGE: "Ask for between 1 and 50 companies per run.",
     AGENT_BUDGET_OUT_OF_RANGE: "The credit budget must be between 0 and 1000.",
     AGENT_LAWFUL_BASIS_REQUIRED: "This person is in Saudi Arabia or Egypt: choose the lawful basis and say how it was obtained before approving.",
@@ -1757,16 +1758,67 @@
     };
     filter.addEventListener("input", draw);
     draw();
+    const shown = () => {
+      const q = filter.value.trim().toLowerCase();
+      return q
+        ? list.filter((c) => [c.canonical_name, c.domain, c.industry, c.country_code, c.lifecycle_status, c.private_notes].some((v) => (v || "").toLowerCase().includes(q)))
+        : list;
+    };
     return h(
       "div",
       null,
       pageHead("Companies", `${list.length} target companies`, [
+        h("button", { class: "btn primary", onclick: () => openCompaniesToAgent(shown(), filter.value.trim()) }, "Send to agent…"),
         h("button", { class: "btn", onclick: () => openAdvanceCompanies(list) }, "Advance companies…"),
         h("button", { class: "btn", onclick: openImport }, "Import CSV"),
         h("button", { class: "btn", onclick: openContactImport }, "Import contacts"),
-        h("button", { class: "btn primary", onclick: () => openCompanyForm((c) => (location.hash = `#/companies/${c.id}`)) }, "+ Add company"),
+        h("button", { class: "btn", onclick: () => openCompanyForm((c) => (location.hash = `#/companies/${c.id}`)) }, "+ Add company"),
       ]),
       h("div", { class: "card" }, h("div", { class: "field" }, filter), holder),
+    );
+  }
+
+  async function openCompaniesToAgent(rows, query) {
+    const productList = await products();
+    if (!productList.length) throw new ApiError(0, "Add a product first.");
+    const product = select(productList.map((p) => ({ value: p.id, label: p.name })));
+    const fresh = h("input", { type: "checkbox", checked: true });
+    const limit = input({ type: "number", min: 1, max: 50, value: Math.min(5, rows.length || 5) });
+    const variants = h("input", { type: "checkbox", checked: true });
+    const cost = h("p", { class: "muted small" });
+    const pick = () => {
+      const max = Math.max(1, Math.min(50, Number(limit.value) || 5));
+      return rows.filter((c) => !fresh.checked || (c.lifecycle_status || "discovered").toLowerCase() === "discovered").slice(0, max);
+    };
+    const update = () => {
+      const n = pick().length;
+      cost.textContent = `${n} compan${n === 1 ? "y" : "ies"}, in the order shown. Up to ${n * 13} paid credits for finding decision makers and verifying emails (about 13 per company); already-researched companies are not charged again. Nothing is sent until you approve each email.`;
+    };
+    [fresh, limit].forEach((el) => el.addEventListener("input", update));
+    update();
+    modal(
+      "Send companies to the campaign agent",
+      [
+        h("p", { class: "muted small" }, query ? `From the ${rows.length} companies matching “${query}”.` : `From all ${rows.length} companies. Filter the list first (for example “Priority 1” or a country) to choose who goes first.`),
+        h("div", { class: "form-grid" }, field("Product", product), field("How many", limit, "1–50 per run. Start small: each one uses paid credits.")),
+        h("label", { class: "check" }, fresh, " Only companies still marked “discovered” (skip ones you've already worked on)"),
+        h("label", { class: "check" }, variants, " Test email styles (rotate the first email between variants)"),
+        cost,
+      ],
+      {
+        submitLabel: "Start agent",
+        onSubmit: async () => {
+          const chosen = pick();
+          if (!chosen.length) throw new ApiError(0, "No companies match that choice.");
+          const runInfo = await post("/agent/runs/from-companies", {
+            relationship_ids: chosen.map((c) => c.id),
+            product_id: product.value,
+            test_variants: variants.checked,
+          });
+          toast("The agent is on it. Each draft waits for your approval.");
+          location.hash = `#/agent/${runInfo.id}`;
+        },
+      },
     );
   }
 

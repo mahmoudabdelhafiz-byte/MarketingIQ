@@ -84,6 +84,7 @@ class GroundedAICampaignService:
         fallback_to_deterministic: bool = True,
         language: str | None = None,
         variant: str = "V1",
+        account_context: str | None = None,
     ) -> CampaignDraft:
         require_permission(self.tenant, Permission.GENERATE_CAMPAIGN_DRAFT)
         relationship = self.base._relationship(relationship_id)
@@ -114,6 +115,11 @@ class GroundedAICampaignService:
         self.base._validate_content("placeholder", "placeholder", cta, allow_placeholders=True)
 
         facts = self._approved_grounding_facts(qualification.fit_assessment_id)
+        context = " ".join((account_context or "").split())[:600]
+        if context:
+            # Background the user attached to this company (for example its terminal profile
+            # from an industry register); usable in the email like any other fact.
+            facts.append(GroundingFact(f"account:{relationship.id}", "account_profile", context))
         signals, angle, note = self._playbook_context(relationship, product, draft_language)
         sender = sender_identity(
             self.session, self.tenant.organization_id, self.tenant.actor_user_id
