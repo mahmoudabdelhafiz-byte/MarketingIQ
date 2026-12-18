@@ -1733,12 +1733,12 @@
 
   async function viewCompanies() {
     const list = await get("/companies");
-    const filter = input({ type: "search", placeholder: "Filter by name, domain, industry or country…" });
+    const filter = input({ type: "search", placeholder: "Filter by name, domain, industry, country or notes (e.g. Priority 1, Navis)…" });
     const holder = h("div");
     const draw = () => {
       const q = filter.value.trim().toLowerCase();
       const rows = q
-        ? list.filter((c) => [c.canonical_name, c.domain, c.industry, c.country_code, c.lifecycle_status].some((v) => (v || "").toLowerCase().includes(q)))
+        ? list.filter((c) => [c.canonical_name, c.domain, c.industry, c.country_code, c.lifecycle_status, c.private_notes].some((v) => (v || "").toLowerCase().includes(q)))
         : list;
       clear(holder).append(
         table(
