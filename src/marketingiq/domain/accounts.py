@@ -42,6 +42,7 @@ class OrganizationInvite(Base, TimestampMixin):
     )
     email: Mapped[str] = mapped_column(String(320), nullable=False)
     role: Mapped[str] = mapped_column(String(32), nullable=False)
+    access: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     invited_by_user_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("users.id"), nullable=False

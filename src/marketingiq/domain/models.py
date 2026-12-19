@@ -188,6 +188,8 @@ class OrganizationMembership(Base, TimestampMixin):
     role: Mapped[MembershipRole] = mapped_column(
         Enum(MembershipRole, native_enum=False, validate_strings=True, create_constraint=True)
     )
+    # Extra limits within the role (see application/access.py); None = the role's full access.
+    access: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     organization: Mapped[Organization] = relationship()
     user: Mapped[User] = relationship()
 

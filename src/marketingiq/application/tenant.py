@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
@@ -11,6 +11,8 @@ class TenantContext:
     organization_id: str
     actor_user_id: str = ""
     role: MembershipRole = MembershipRole.READ_ONLY
+    # Per-member limits (application/access.py); compared by value, so a dict is hashed out.
+    access: dict | None = field(default=None, hash=False, compare=False)
 
 
 class TenantRepository:
