@@ -4137,6 +4137,7 @@
     });
     syncSections();
     const send = h("input", { type: "checkbox", checked: a.can_send !== false });
+    const agent = h("input", { type: "checkbox", checked: !!a.can_run_agent });
     const allProducts = h("input", { type: "checkbox", checked: !a.product_ids });
     const productBoxes = options.products.map((p) => {
       const box = h("input", { type: "checkbox", checked: !a.product_ids || a.product_ids.includes(p.id) });
@@ -4154,9 +4155,10 @@
         h("label", { class: "check" }, allSections, " All sections"),
         h("div", { class: "industry-list" }, sectionBoxes.map(([, , label]) => label)),
         h("p", { class: "muted small" }, "Hidden sections disappear from their menu, and ReachFits refuses changes there. Companies, products and signatures stay readable so other pages work.")),
-      h("div", { class: "field" }, h("label", null, "Sending"),
+      h("div", { class: "field" }, h("label", null, "What they can do"),
+        h("label", { class: "check" }, agent, " Can run the campaign agent and add companies (paid lookups, within the credit limit below)"),
         h("label", { class: "check" }, send, " Can approve and send emails and WhatsApp messages"),
-        h("p", { class: "muted small" }, "Untick to let them prepare drafts and follow-ups that someone else approves.")),
+        h("p", { class: "muted small" }, "Untick sending to let them prepare drafts and follow-ups that someone else approves. Read-only members can only look.")),
       h("div", { class: "field" }, h("label", null, "Products they work on"),
         h("label", { class: "check" }, allProducts, " All products"),
         h("div", { class: "industry-list" }, productBoxes.map(([, , label]) => label))),
@@ -4169,6 +4171,7 @@
       return {
         sections,
         can_send: send.checked,
+        can_run_agent: agent.checked,
         product_ids: productIds,
         monthly_credit_limit: limit.value === "" ? null : Number(limit.value),
       };
@@ -4177,12 +4180,13 @@
   }
 
   function accessSummary(access, options, role) {
-    if (role === "ORGANIZATION_ADMIN") return { sections: "Everything (admin)", sending: "Yes", products: "All", limit: "No limit" };
+    if (role === "ORGANIZATION_ADMIN") return { sections: "Everything (admin)", sending: "Yes", agent: "Yes", products: "All", limit: "No limit" };
     const a = access || {};
     const names = new Map(options.products.map((p) => [p.id, p.name]));
     return {
       sections: a.sections ? `${a.sections.length} of ${options.sections.length}` : "All",
       sending: a.can_send === false ? "Drafts only" : "Yes",
+      agent: role === "MARKETING_USER" && a.can_run_agent ? "Yes" : "No",
       products: a.product_ids ? a.product_ids.map((id) => names.get(id) || "Removed product").join(", ") : "All",
       limit: a.monthly_credit_limit == null ? "No limit" : `${a.monthly_credit_limit} credits`,
     };
@@ -4228,6 +4232,7 @@
           { label: "Person", render: (m) => h("div", null, h("strong", null, m.full_name || m.email), m.is_you ? " (you)" : "", h("div", { class: "muted small" }, m.email)) },
           { label: "Role", render: (m) => humanize(m.role) },
           { label: "Sections", render: (m) => row(m).sections },
+          { label: "Agent", render: (m) => row(m).agent },
           { label: "Sending", render: (m) => row(m).sending },
           { label: "Products", render: (m) => row(m).products },
           { label: "Credit limit", render: (m) => h("div", null, row(m).limit, h("div", { class: "muted small" }, `${m.credits_this_month || 0} used this month`)) },

@@ -5,6 +5,7 @@ A membership's ``access`` is ``None`` (role defaults: everything the role allows
 
     {"sections": ["agent", "companies", ...] | None,   # None: all sections
      "can_send": bool,                                  # approve and send email / WhatsApp
+     "can_run_agent": bool,                             # team members: run the agent
      "product_ids": ["..."] | None,                     # None: all products
      "monthly_credit_limit": int | None}                # None: no cap
 
@@ -48,6 +49,9 @@ SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
 SHARED_READ = {"companies", "products", "signatures"}
 SEGMENT_SECTION = {segment: key for key, (_, segments) in SECTIONS.items() for segment in segments}
 ACTIVE_RUN_STATUSES = {"RUNNING", "WAITING_APPROVAL"}
+# What "can run the campaign agent" adds to a team member's role: adding companies, and
+# paid lookups for company facts and decision makers (within their credit limit).
+AGENT_GRANTS = frozenset({"IMPORT_COMPANIES", "RUN_EXTERNAL_RESEARCH", "SPEND_PROVIDER_CREDITS"})
 
 
 def restricted(tenant: TenantContext) -> dict | None:
@@ -80,10 +84,17 @@ def normalize(access: dict[str, Any] | None, product_ids: set[str]) -> dict | No
     result = {
         "sections": sections,
         "can_send": bool(access.get("can_send", True)),
+        "can_run_agent": bool(access.get("can_run_agent", False)),
         "product_ids": products,
         "monthly_credit_limit": limit,
     }
-    if sections is None and result["can_send"] and products is None and limit is None:
+    if (
+        sections is None
+        and result["can_send"]
+        and not result["can_run_agent"]
+        and products is None
+        and limit is None
+    ):
         return None
     return result
 
@@ -107,6 +118,13 @@ def check_request(tenant: TenantContext, method: str, path: str) -> None:
     if method in {"GET", "HEAD", "OPTIONS"} and section in SHARED_READ:
         return
     raise AuthorizationError("SECTION_NOT_ALLOWED")
+
+
+def granted(tenant: TenantContext) -> frozenset[str]:
+    """Permissions User access adds on top of a team member's role."""
+    if tenant.role == MembershipRole.MARKETING_USER and (tenant.access or {}).get("can_run_agent"):
+        return AGENT_GRANTS
+    return frozenset()
 
 
 def can_send(tenant: TenantContext) -> bool:

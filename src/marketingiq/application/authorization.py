@@ -47,8 +47,17 @@ ROLE_PERMISSIONS = {
 }
 
 
+def has_permission(tenant: TenantContext, permission: Permission) -> bool:
+    """The role's permissions plus what User access grants (running the agent)."""
+    if permission in ROLE_PERMISSIONS[tenant.role]:
+        return True
+    from marketingiq.application.access import granted
+
+    return permission.value in granted(tenant)
+
+
 def require_permission(tenant: TenantContext, permission: Permission) -> None:
-    if permission not in ROLE_PERMISSIONS[tenant.role]:
+    if not has_permission(tenant, permission):
         raise AuthorizationError("Your organization role does not permit this action")
     if permission == Permission.SEND_OUTBOUND_EMAIL:
         from marketingiq.application.access import can_send

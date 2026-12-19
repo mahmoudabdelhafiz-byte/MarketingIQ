@@ -100,6 +100,7 @@ class AccessBody(BaseModel):
 
     sections: list[str] | None = Field(default=None, max_length=30)
     can_send: bool = True
+    can_run_agent: bool = False
     product_ids: list[str] | None = Field(default=None, max_length=200)
     monthly_credit_limit: int | None = Field(default=None, ge=0, le=100000)
 

@@ -39,6 +39,7 @@ def test_sending_switch_and_normalize():
     assert normalize({"sections": ["companies", "agent"], "can_send": False}, set()) == {
         "sections": ["agent", "companies"],
         "can_send": False,
+        "can_run_agent": False,
         "product_ids": None,
         "monthly_credit_limit": None,
     }
@@ -60,7 +61,7 @@ def test_invited_member_gets_the_chosen_access(platform):  # noqa: F811
     assert {s["key"] for s in options["sections"]} >= {"agent", "companies", "reports"}
     invited = client.post(org + "/team/invites", headers=owner, json={
         "email": "seller@platform.test", "role": "MARKETING_USER",
-        "access": {"sections": ["agent", "companies"], "can_send": False,
+        "access": {"sections": ["agent", "companies"], "can_send": False, "can_run_agent": True,
                    "product_ids": [allowed_id], "monthly_credit_limit": 20},
     })
     assert invited.status_code == 201, invited.text
@@ -101,6 +102,11 @@ def test_invited_member_gets_the_chosen_access(platform):  # noqa: F811
     row = next(m for m in team["members"] if m["email"] == "seller@platform.test")
     assert row["credits_this_month"] == 20 and row["access"]["can_send"] is False
 
+    assert client.put(org + f"/team/members/{row['user_id']}/access", headers=owner,
+                      json={"can_run_agent": False}).status_code == 200
+    denied = client.post(org + "/agent/runs/from-companies", headers=seller,
+                         json={"relationship_ids": ids, "product_id": allowed_id})
+    assert denied.status_code == 403  # a team member's role alone can't run the agent
     opened = client.put(org + f"/team/members/{row['user_id']}/access", headers=owner, json={})
     assert opened.status_code == 200 and opened.json()["access"] is None
     assert client.get(org + "/costs/report?days=30", headers=seller).status_code == 200
@@ -108,3 +114,15 @@ def test_invited_member_gets_the_chosen_access(platform):  # noqa: F811
     admin = client.put(org + f"/team/members/{owner_id}/access", headers=owner,
                        json={"can_send": False})
     assert admin.status_code == 409
+
+
+def test_run_agent_grant_applies_only_to_team_members():
+    from marketingiq.application.authorization import has_permission
+
+    member = TenantContext("o1", "u1", MembershipRole.MARKETING_USER, {"can_run_agent": True})
+    assert has_permission(member, Permission.SPEND_PROVIDER_CREDITS)
+    assert not has_permission(member, Permission.MANAGE_AUTOMATION_POLICIES)
+    reader = TenantContext("o1", "u1", MembershipRole.READ_ONLY, {"can_run_agent": True})
+    assert not has_permission(reader, Permission.IMPORT_COMPANIES)
+    plain = TenantContext("o1", "u1", MembershipRole.MARKETING_USER, None)
+    assert not has_permission(plain, Permission.IMPORT_COMPANIES)

@@ -29,7 +29,11 @@ from sqlalchemy.orm import Session
 
 from marketingiq.application.access import cap_credit_budget
 from marketingiq.application.ai_campaigns import GroundedAICampaignService
-from marketingiq.application.authorization import ROLE_PERMISSIONS, Permission, require_permission
+from marketingiq.application.authorization import (
+    Permission,
+    has_permission,
+    require_permission,
+)
 from marketingiq.application.buying_signals import BuyingSignalService
 from marketingiq.application.campaigns import CampaignDraftService
 from marketingiq.application.decision_makers import targeting_block_reason
@@ -1132,9 +1136,10 @@ def member_tenant(
     )
     if user is None or not user.is_active or membership is None:
         return None
-    if not required.issubset(ROLE_PERMISSIONS[membership.role]):
+    tenant = TenantContext(organization_id, user_id, membership.role, membership.access)
+    if not all(has_permission(tenant, permission) for permission in required):
         return None
-    return TenantContext(organization_id, user_id, membership.role)
+    return tenant
 
 
 def send_due(
