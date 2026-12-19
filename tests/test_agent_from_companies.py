@@ -73,3 +73,14 @@ def test_api_starts_a_run_on_chosen_companies(platform):  # noqa: F811
         "relationship_ids": ["nope"], "product_id": product_id,
     }, headers=owner)
     assert missing.status_code == 409 and missing.json()["detail"] == "AGENT_COMPANIES_NOT_FOUND"
+
+
+def test_industry_criterion_matches_a_phrase_or_any_alternative():
+    from marketingiq.application.fit import FitAssessmentService
+
+    compare = FitAssessmentService._compare
+    assert compare("industry", "terminal", "Container terminal")[0] == "MATCH"
+    assert compare("industry", "terminal|port", "Port authority")[0] == "MATCH"
+    assert compare("industry", "terminal|port", "Retail")[0] == "NO_MATCH"
+    assert compare("country", "SA|AE", "AE")[0] == "MATCH"
+    assert compare("country", "SA|AE", "EG")[0] == "NO_MATCH"
