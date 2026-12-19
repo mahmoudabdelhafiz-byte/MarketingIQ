@@ -316,10 +316,14 @@ class FitAssessmentService:
                 if matched
                 else ("NO_MATCH", "Employee range does not satisfy threshold")
             )
-        if kind in {"keyword", "presence_signal"}:
-            matched = any(expected_text in text for text in texts)
+        # "a|b|c" lists alternatives: any one of them is a match.
+        options = [part.strip() for part in expected_text.split("|") if part.strip()]
+        if kind in {"keyword", "presence_signal", "industry"}:
+            # Industry names vary ("Container terminal", "Terminal operator"), so a word
+            # or phrase inside the industry counts, like keywords.
+            matched = any(option in text for option in options for text in texts)
         else:
-            matched = expected_text in texts
+            matched = any(option in texts for option in options)
         return (
             ("MATCH", "Current-best value matches configured criterion")
             if matched
