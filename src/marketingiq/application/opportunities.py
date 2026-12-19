@@ -554,6 +554,9 @@ class OpportunityService:
         return entry
 
     def _product(self, product_id: str) -> Product:
+        from marketingiq.application.access import ensure_product_allowed
+
+        ensure_product_allowed(self.tenant, product_id)
         product = self.session.scalar(
             select(Product).where(Product.id == product_id, Product.organization_id == self.org_id)
         )

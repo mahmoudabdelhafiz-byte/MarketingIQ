@@ -8,8 +8,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from marketingiq.application.authorization import (
-    ROLE_PERMISSIONS,
     Permission,
+    has_permission,
     require_permission,
 )
 from marketingiq.application.contact_imports import pending_imported_count
@@ -505,7 +505,7 @@ class AutomationOrchestrationService:
     def _external_research_state(self, company_id: str) -> str:
         """AVAILABLE, RECENT (already done within the freshness window) or UNAVAILABLE."""
 
-        if Permission.RUN_EXTERNAL_RESEARCH not in ROLE_PERMISSIONS.get(self.tenant.role, ()):
+        if not has_permission(self.tenant, Permission.RUN_EXTERNAL_RESEARCH):
             return "UNAVAILABLE"
         try:
             hunter = self.provider_registry.get("HUNTER")
