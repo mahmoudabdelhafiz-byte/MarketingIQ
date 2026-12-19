@@ -20,6 +20,8 @@ import jwt
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from marketingiq.application.access import credits_this_month
+from marketingiq.application.access import normalize as normalize_access
 from marketingiq.application.auth import hash_password
 from marketingiq.application.errors import AuthorizationError, ConflictError, NotFoundError
 from marketingiq.application.plans import PLANS, limits_for, plan_summary, seats_used
@@ -30,6 +32,7 @@ from marketingiq.domain.models import (
     MembershipRole,
     Organization,
     OrganizationMembership,
+    Product,
     User,
 )
 
@@ -326,6 +329,7 @@ class AccountService:
                     organization_id=invite.organization_id,
                     user_id=member.id,
                     role=MembershipRole(invite.role),
+                    access=invite.access,
                 )
             )
         invite.accepted_at = self.now
@@ -376,6 +380,16 @@ class TeamService:
                 "role": membership.role,
                 "joined_at": membership.created_at,
                 "is_you": user.id == self.tenant.actor_user_id,
+                "access": membership.access,
+                **(
+                    {
+                        "credits_this_month": credits_this_month(
+                            self.session, self.tenant.organization_id, user.id, self.now
+                        )
+                    }
+                    if self.tenant.role == MembershipRole.ORGANIZATION_ADMIN
+                    else {}
+                ),
             }
             for membership, user in rows
         ]
@@ -392,17 +406,35 @@ class TeamService:
             .order_by(OrganizationInvite.created_at.desc())
         )
         return [
-            {"id": i.id, "email": i.email, "role": i.role, "expires_at": i.expires_at}
+            {
+                "id": i.id,
+                "email": i.email,
+                "role": i.role,
+                "expires_at": i.expires_at,
+                "access": i.access,
+            }
             for i in items
         ]
 
-    def invite(self, email: str, role: str) -> OrganizationInvite:
+    def _product_ids(self) -> set[str]:
+        return set(
+            self.session.scalars(
+                select(Product.id).where(Product.organization_id == self.tenant.organization_id)
+            )
+        )
+
+    def invite(self, email: str, role: str, access: dict | None = None) -> OrganizationInvite:
         _require_admin(self.tenant)
         clean = _clean_email(email)
         try:
             chosen = MembershipRole(role)
         except ValueError:
             raise ConflictError("INVITE_ROLE_INVALID") from None
+        limits = (
+            None
+            if chosen == MembershipRole.ORGANIZATION_ADMIN
+            else normalize_access(access, self._product_ids())
+        )
         organization = self.session.get(Organization, self.tenant.organization_id)
         seats = limits_for(organization)["seats"]
         pending = self.session.scalar(
@@ -441,6 +473,7 @@ class TeamService:
             organization_id=organization.id,
             email=clean,
             role=chosen.value,
+            access=limits,
             token_hash=_digest(token),
             invited_by_user_id=self.tenant.actor_user_id,
             expires_at=self.now + timedelta(days=INVITE_DAYS),
@@ -508,6 +541,16 @@ class TeamService:
             raise ConflictError("TEAM_LAST_ADMIN")
         item.role = chosen
         self.session.flush()
+
+    def set_access(self, user_id: str, access: dict | None) -> dict | None:
+        """Set a member's limits within their role (admins always have full access)."""
+        _require_admin(self.tenant)
+        item = self._membership(user_id)
+        if item.role == MembershipRole.ORGANIZATION_ADMIN:
+            raise ConflictError("ACCESS_ADMIN_UNRESTRICTED")
+        item.access = normalize_access(access, self._product_ids())
+        self.session.flush()
+        return item.access
 
     def remove(self, user_id: str) -> None:
         _require_admin(self.tenant)

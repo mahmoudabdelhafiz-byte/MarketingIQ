@@ -27,6 +27,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from marketingiq.application.access import cap_credit_budget
 from marketingiq.application.ai_campaigns import GroundedAICampaignService
 from marketingiq.application.authorization import ROLE_PERMISSIONS, Permission, require_permission
 from marketingiq.application.buying_signals import BuyingSignalService
@@ -198,6 +199,7 @@ class CampaignAgentService:
             require_permission(self.tenant, Permission.SPEND_PROVIDER_CREDITS)
         if not 0 <= credit_budget <= MAX_CREDIT_BUDGET:
             raise ConflictError("AGENT_BUDGET_OUT_OF_RANGE")
+        credit_budget = cap_credit_budget(self.session, self.tenant, credit_budget, self.now)
         chosen = [c.upper() for c in (countries or parsed["countries"] or [])][:6]
         run = AgentRun(
             organization_id=self.tenant.organization_id,
@@ -262,6 +264,7 @@ class CampaignAgentService:
             require_permission(self.tenant, Permission.SPEND_PROVIDER_CREDITS)
         if not 0 <= credit_budget <= MAX_CREDIT_BUDGET:
             raise ConflictError("AGENT_BUDGET_OUT_OF_RANGE")
+        credit_budget = cap_credit_budget(self.session, self.tenant, credit_budget, self.now)
         items = [
             {
                 "relationship_id": rel_id,
@@ -848,16 +851,24 @@ class CampaignAgentService:
 
     # ------------------------------------------------------------------ helpers
     def _active_products(self) -> list[Product]:
-        return list(
-            self.session.scalars(
+        from marketingiq.application.access import allowed_product_ids
+
+        allowed = allowed_product_ids(self.tenant)
+        return [
+            p
+            for p in self.session.scalars(
                 select(Product).where(
                     Product.organization_id == self.tenant.organization_id,
                     Product.status == ProductStatus.ACTIVE,
                 )
             )
-        )
+            if allowed is None or p.id in allowed
+        ]
 
     def _product(self, product_id: str) -> Product:
+        from marketingiq.application.access import ensure_product_allowed
+
+        ensure_product_allowed(self.tenant, product_id)
         product = self.session.scalar(
             select(Product).where(
                 Product.id == product_id, Product.organization_id == self.tenant.organization_id

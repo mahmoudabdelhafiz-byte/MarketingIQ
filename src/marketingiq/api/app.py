@@ -38,6 +38,7 @@ from marketingiq.api.schemas import (
     TokenResponse,
     VerifyEmailRequest,
 )
+from marketingiq.application.access import check_request
 from marketingiq.application.auth import authenticate, create_access_token, decode_access_token
 from marketingiq.application.calendar_tokens import TokenCipher
 from marketingiq.application.catalog import CatalogService
@@ -58,7 +59,13 @@ from marketingiq.application.unsubscribe import (
     record_opt_out,
 )
 from marketingiq.branding import load_brand, render_template
-from marketingiq.domain.models import Organization, OrganizationMembership, ReviewAction, User
+from marketingiq.domain.models import (
+    MembershipRole,
+    Organization,
+    OrganizationMembership,
+    ReviewAction,
+    User,
+)
 from marketingiq.infrastructure.database import create_database_engine, create_session_factory
 from marketingiq.infrastructure.email_verifiers import ReoonVerifier, ZeroBounceVerifier
 from marketingiq.infrastructure.providers import HunterProvider, PublicWebProvider
@@ -169,6 +176,7 @@ def create_app(
 
     def tenant(
         org_id: str,
+        request: Request,
         user: User = Depends(current_user),
         db: Session = Depends(session),
         x_organization_id: str | None = Header(default=None),
@@ -189,7 +197,9 @@ def create_app(
         if organization.status != "ACTIVE":
             # Requested access and not approved yet, or suspended by the platform owner.
             raise HTTPException(status.HTTP_403_FORBIDDEN, f"ORGANIZATION_{organization.status}")
-        return TenantContext(org_id, user.id, membership.role)
+        context = TenantContext(org_id, user.id, membership.role, membership.access)
+        check_request(context, request.method, request.url.path)
+        return context
 
     def service(
         context: TenantContext = Depends(tenant), db: Session = Depends(session)
@@ -287,6 +297,7 @@ def create_app(
                     organization_status=item.organization.status if item.organization else None,
                     plan=item.organization.plan if item.organization else None,
                     role=item.role,
+                    access=None if item.role == MembershipRole.ORGANIZATION_ADMIN else item.access,
                 )
                 for item in memberships
             ],

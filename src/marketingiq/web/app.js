@@ -26,6 +26,13 @@
   ];
 
   const FRIENDLY_ERRORS = {
+    SECTION_NOT_ALLOWED: "You don't have access to this part of ReachFits. Ask an organization admin to add it under User access.",
+    SENDING_NOT_ALLOWED: "You can prepare drafts, but sending needs approval from someone allowed to send. Ask an admin under User access.",
+    PRODUCT_NOT_ALLOWED: "You don't have access to this product. Ask an admin to add it under User access.",
+    MEMBER_CREDIT_LIMIT_REACHED: "You've reached your monthly paid-credit limit. An admin can raise it under User access.",
+    ACCESS_ADMIN_UNRESTRICTED: "Admins always have full access. Change the role first to limit what this person can do.",
+    ACCESS_UNKNOWN_PRODUCT: "One of the chosen products no longer exists. Refresh the page and try again.",
+    ACCESS_UNKNOWN_SECTION: "One of the chosen sections isn't recognised. Refresh the page and try again.",
     AGENT_PRIOR_CONSENT_REQUIRED: "This country requires the person's prior consent for business email. Choose Consent and say how it was given, or reject the draft.",
     WHATSAPP_NOT_CONNECTED: "WhatsApp isn't connected. An admin can connect it on the WhatsApp page.",
     WHATSAPP_WINDOW_CLOSED: "The 24-hour WhatsApp window has closed. WhatsApp only allows an approved template now.",
@@ -692,6 +699,24 @@
     else render();
   }
 
+  // Page key -> access section (application/access.py). Pages not listed are always open.
+  const PAGE_SECTION = {
+    agent: "agent", replies: "replies", whatsapp: "whatsapp", meetings: "meetings",
+    "follow-ups": "follow-ups", opportunities: "opportunities", "global-tenders": "opportunities",
+    companies: "companies", automation: "automation", products: "products", signatures: "signatures",
+    suppressions: "suppressions", reports: "reports", insights: "reports", costs: "reports", mailbox: "mailboxes",
+  };
+
+  function canOpen(pageKey) {
+    const sections = currentMembership()?.access?.sections;
+    const section = PAGE_SECTION[pageKey];
+    return !sections || !section || sections.includes(section);
+  }
+
+  function isAdmin() {
+    return currentMembership()?.role === "ORGANIZATION_ADMIN";
+  }
+
   function currentMembership() {
     return (state.me?.memberships || []).find((m) => m.organization_id === state.orgId);
   }
@@ -701,7 +726,7 @@
     const memberships = state.me.memberships || [];
     const counts = state.navCounts || {};
     const link = (href, label, key) =>
-      h(
+      !canOpen(key) ? null : h(
         "a",
         { href, class: active === key ? "active" : "", "aria-current": active === key ? "page" : null },
         h("span", null, label),
@@ -756,6 +781,7 @@
           link("#/costs", "Costs", "costs"),
           group("Account"),
           link("#/team", "Team and plan", "team"),
+          isAdmin() ? link("#/access", "User access", "access") : null,
           link("#/mailbox", "Mailboxes and data", "mailbox"),
           state.me.is_super_admin ? link("#/admin", "Organizations", "admin") : null,
         ),
@@ -799,6 +825,7 @@
     [/^#\/suppressions$/, "suppressions", () => viewSuppressions()],
     [/^#\/signatures$/, "signatures", () => viewSignatures()],
     [/^#\/team$/, "team", () => viewTeam()],
+    [/^#\/access$/, "access", () => viewAccess()],
     [/^#\/mailbox$/, "mailbox", () => viewMailbox()],
     [/^#\/admin$/, "admin", () => viewAdmin()],
     [/^#\/follow-ups$/, "follow-ups", () => viewFollowUps()],
@@ -823,7 +850,9 @@
     refreshNavCounts();
     let content;
     try {
-      content = await fn(m);
+      content = canOpen(key)
+        ? await fn(m)
+        : h("div", { class: "card" }, h("h2", null, "You don't have access to this page"), h("p", null, "Ask an organization admin to add it under User access."));
     } catch (error) {
       if (error.status === 401) return;
       content = h("div", { class: "card" }, h("h2", null, "Something went wrong"), h("p", null, error.message));
@@ -4053,7 +4082,10 @@
       return pick;
     };
     return h("div", null,
-      pageHead("Team", "People in your organization and what each can do.", [inviteBtn]),
+      pageHead("Team", "People in your organization and what each can do.", [
+        manage ? h("a", { class: "btn", href: "#/access" }, "User access…") : null,
+        inviteBtn,
+      ]),
       h("div", { class: "card" }, h("h2", null, `Members (${data.members.length})`),
         table([
           { label: "Person", render: (m) => h("div", null, h("strong", null, m.full_name || m.email), m.is_you ? " (you)" : "", h("div", { class: "muted small" }, m.email)) },
@@ -4085,6 +4117,137 @@
         : null,
       planCard(data.plan),
       sendingDetailsCard(data.postal_address, manage),
+    );
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // User access: what each team member can see and do (admins only)
+
+  function accessForm(options, access) {
+    const a = access || {};
+    const allSections = h("input", { type: "checkbox", checked: !a.sections });
+    const sectionBoxes = options.sections.map((s) => {
+      const box = h("input", { type: "checkbox", checked: !a.sections || a.sections.includes(s.key) });
+      return [s.key, box, h("label", { class: "check" }, box, ` ${s.label}`)];
+    });
+    const syncSections = () => sectionBoxes.forEach(([, box]) => (box.disabled = allSections.checked));
+    allSections.addEventListener("change", () => {
+      if (allSections.checked) sectionBoxes.forEach(([, box]) => (box.checked = true));
+      syncSections();
+    });
+    syncSections();
+    const send = h("input", { type: "checkbox", checked: a.can_send !== false });
+    const allProducts = h("input", { type: "checkbox", checked: !a.product_ids });
+    const productBoxes = options.products.map((p) => {
+      const box = h("input", { type: "checkbox", checked: !a.product_ids || a.product_ids.includes(p.id) });
+      return [p.id, box, h("label", { class: "check" }, box, ` ${p.name}${p.status === "ACTIVE" ? "" : " (inactive)"}`)];
+    });
+    const syncProducts = () => productBoxes.forEach(([, box]) => (box.disabled = allProducts.checked));
+    allProducts.addEventListener("change", () => {
+      if (allProducts.checked) productBoxes.forEach(([, box]) => (box.checked = true));
+      syncProducts();
+    });
+    syncProducts();
+    const limit = input({ type: "number", min: 0, max: 100000, placeholder: "No limit", value: a.monthly_credit_limit ?? "" });
+    const nodes = [
+      h("div", { class: "field" }, h("label", null, "Sections they can use"),
+        h("label", { class: "check" }, allSections, " All sections"),
+        h("div", { class: "industry-list" }, sectionBoxes.map(([, , label]) => label)),
+        h("p", { class: "muted small" }, "Hidden sections disappear from their menu, and ReachFits refuses changes there. Companies, products and signatures stay readable so other pages work.")),
+      h("div", { class: "field" }, h("label", null, "Sending"),
+        h("label", { class: "check" }, send, " Can approve and send emails and WhatsApp messages"),
+        h("p", { class: "muted small" }, "Untick to let them prepare drafts and follow-ups that someone else approves.")),
+      h("div", { class: "field" }, h("label", null, "Products they work on"),
+        h("label", { class: "check" }, allProducts, " All products"),
+        h("div", { class: "industry-list" }, productBoxes.map(([, , label]) => label))),
+      field("Monthly paid-credit limit for their agent runs", limit, "Leave empty for no limit. Each company the agent works on uses about 13 credits."),
+    ];
+    const value = () => {
+      const sections = allSections.checked ? null : sectionBoxes.filter(([, b]) => b.checked).map(([k]) => k);
+      const productIds = allProducts.checked ? null : productBoxes.filter(([, b]) => b.checked).map(([id]) => id);
+      if (productIds && !productIds.length) throw new ApiError(0, "Choose at least one product, or tick All products.");
+      return {
+        sections,
+        can_send: send.checked,
+        product_ids: productIds,
+        monthly_credit_limit: limit.value === "" ? null : Number(limit.value),
+      };
+    };
+    return { nodes, value };
+  }
+
+  function accessSummary(access, options, role) {
+    if (role === "ORGANIZATION_ADMIN") return { sections: "Everything (admin)", sending: "Yes", products: "All", limit: "No limit" };
+    const a = access || {};
+    const names = new Map(options.products.map((p) => [p.id, p.name]));
+    return {
+      sections: a.sections ? `${a.sections.length} of ${options.sections.length}` : "All",
+      sending: a.can_send === false ? "Drafts only" : "Yes",
+      products: a.product_ids ? a.product_ids.map((id) => names.get(id) || "Removed product").join(", ") : "All",
+      limit: a.monthly_credit_limit == null ? "No limit" : `${a.monthly_credit_limit} credits`,
+    };
+  }
+
+  async function viewAccess() {
+    if (!isAdmin()) return h("div", { class: "card" }, h("h2", null, "Only organization admins can manage user access"));
+    const [data, options] = await Promise.all([get("/team"), get("/team/access-options")]);
+    const invite = () => {
+      const email = input({ type: "email", required: true, maxlength: 320 });
+      const role = select(Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label })), { value: "MARKETING_USER" });
+      const form = accessForm(options, null);
+      const limits = h("div", null, form.nodes);
+      const sync = () => (limits.hidden = role.value === "ORGANIZATION_ADMIN");
+      role.addEventListener("change", sync);
+      sync();
+      modal("Invite a team member", [field("Email", email), field("Role", role), limits], {
+        submitLabel: "Send invitation",
+        onSubmit: async () => {
+          const access = role.value === "ORGANIZATION_ADMIN" ? null : form.value();
+          await post("/team/invites", { email: email.value.trim(), role: role.value, access });
+          toast("Invitation sent. They choose their own password from the email.");
+          render();
+        },
+      });
+    };
+    const edit = (m) => {
+      const form = accessForm(options, m.access);
+      modal(`Access for ${m.full_name || m.email}`, form.nodes, {
+        submitLabel: "Save access",
+        onSubmit: async () => {
+          await put(`/team/members/${m.user_id}/access`, form.value());
+          toast("Access saved. It applies the next time they open a page.");
+          render();
+        },
+      });
+    };
+    const row = (m) => accessSummary(m.access, options, m.role);
+    return h("div", null,
+      pageHead("User access", "Invite people and choose what each one can see and do.", [h("button", { class: "btn primary", onclick: invite }, "Invite someone")]),
+      h("div", { class: "card" }, h("h2", null, `Members (${data.members.length})`),
+        table([
+          { label: "Person", render: (m) => h("div", null, h("strong", null, m.full_name || m.email), m.is_you ? " (you)" : "", h("div", { class: "muted small" }, m.email)) },
+          { label: "Role", render: (m) => humanize(m.role) },
+          { label: "Sections", render: (m) => row(m).sections },
+          { label: "Sending", render: (m) => row(m).sending },
+          { label: "Products", render: (m) => row(m).products },
+          { label: "Credit limit", render: (m) => h("div", null, row(m).limit, h("div", { class: "muted small" }, `${m.credits_this_month || 0} used this month`)) },
+          { label: "", render: (m) => m.role === "ORGANIZATION_ADMIN" ? h("span", { class: "muted small" }, "Full access") : h("button", { class: "btn small", onclick: () => edit(m) }, "Edit access") },
+        ], data.members),
+        h("p", { class: "muted small" }, "Change someone's role on the Team page. Admins always have full access, including this page.")),
+      data.invites.length
+        ? h("div", { class: "card" }, h("h2", null, "Invitations waiting"),
+            table([
+              { label: "Email", render: (i) => i.email },
+              { label: "Role", render: (i) => humanize(i.role) },
+              { label: "Access", render: (i) => { const s = accessSummary(i.access, options, i.role); return `${s.sections} sections · sending: ${s.sending} · products: ${s.products} · ${s.limit}`; } },
+              { label: "Expires", render: (i) => fmtDate(i.expires_at) },
+              { label: "", render: (i) => {
+                const b = h("button", { class: "btn small" }, "Cancel");
+                b.onclick = () => run(b, async () => { await api("DELETE", orgPath(`/team/invites/${i.id}`)); render(); }, "Invitation cancelled");
+                return b;
+              } },
+            ], data.invites))
+        : null,
     );
   }
 

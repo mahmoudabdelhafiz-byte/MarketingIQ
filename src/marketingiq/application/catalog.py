@@ -80,15 +80,24 @@ class CatalogService:
             raise ConflictError("The requested resource conflicts with existing data") from error
 
     def list_products(self) -> list[Product]:
-        return list(
-            self.session.scalars(
-                select(Product)
-                .options(selectinload(Product.criteria))
-                .where(Product.organization_id == self.tenant.organization_id)
-            ).all()
+        from marketingiq.application.access import allowed_product_ids
+
+        allowed = allowed_product_ids(self.tenant)
+        query = (
+            select(Product)
+            .options(selectinload(Product.criteria))
+            .where(Product.organization_id == self.tenant.organization_id)
         )
+        if allowed is not None:
+            query = query.where(Product.id.in_(allowed or {""}))
+        return list(self.session.scalars(query).all())
 
     def get_product(self, product_id: str) -> Product:
+        from marketingiq.application.access import allowed_product_ids
+
+        allowed = allowed_product_ids(self.tenant)
+        if allowed is not None and product_id not in allowed:
+            raise NotFoundError("Product not found")
         product = self.session.scalar(
             select(Product)
             .options(selectinload(Product.criteria))

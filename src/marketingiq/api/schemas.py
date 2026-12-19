@@ -33,6 +33,7 @@ class MembershipResponse(Schema):
     organization_status: str | None = None
     plan: str | None = None
     role: MembershipRole
+    access: dict | None = None
 
 
 class MeResponse(Schema):

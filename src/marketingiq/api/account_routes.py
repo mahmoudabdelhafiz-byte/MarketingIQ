@@ -35,7 +35,7 @@ from marketingiq.application.plans import plan_summary, plans_output
 from marketingiq.application.system_email import send_account_email
 from marketingiq.application.tenant import TenantContext
 from marketingiq.branding import load_brand
-from marketingiq.domain.models import Organization, User
+from marketingiq.domain.models import Organization, Product, User
 
 
 class ActionThrottle(LoginThrottleService):
@@ -95,9 +95,19 @@ class AcceptInviteBody(BaseModel):
     password: str | None = Field(default=None, max_length=200)
 
 
+class AccessBody(BaseModel):
+    """Limits within a member's role; None in a field means no limit for it."""
+
+    sections: list[str] | None = Field(default=None, max_length=30)
+    can_send: bool = True
+    product_ids: list[str] | None = Field(default=None, max_length=200)
+    monthly_credit_limit: int | None = Field(default=None, ge=0, le=100000)
+
+
 class InviteBody(BaseModel):
     email: str = Field(min_length=3, max_length=320)
     role: str = Field(default="MARKETING_USER", max_length=32)
+    access: AccessBody | None = None
 
 
 class RoleBody(BaseModel):
@@ -296,8 +306,36 @@ def register_account_routes(
 
     @app.post(prefix + "/team/invites", status_code=201)
     def invite(body: InviteBody, context: Tenant, db: DB):
-        item = team(context, db).invite(body.email, body.role)
-        return {"id": item.id, "email": item.email, "role": item.role}
+        access = body.access.model_dump() if body.access else None
+        item = team(context, db).invite(body.email, body.role, access)
+        return {"id": item.id, "email": item.email, "role": item.role, "access": item.access}
+
+    @app.get(prefix + "/team/access-options")
+    def access_options(context: Tenant, db: DB):
+        """What an admin can limit: sections (with labels) and the organization's products."""
+        from sqlalchemy import select
+
+        from marketingiq.application.access import SECTIONS
+
+        if context.role.value != "ORGANIZATION_ADMIN":
+            raise AuthorizationError("Only organization admins can manage the team")
+        products = db.execute(
+            select(Product.id, Product.name, Product.status)
+            .where(Product.organization_id == context.organization_id)
+            .order_by(Product.name)
+        ).all()
+        return {
+            "sections": [{"key": k, "label": label} for k, (label, _) in SECTIONS.items()],
+            "products": [
+                {"id": p.id, "name": p.name, "status": getattr(p.status, "value", p.status)}
+                for p in products
+            ],
+        }
+
+    @app.put(prefix + "/team/members/{user_id}/access")
+    def set_member_access(user_id: str, body: AccessBody, context: Tenant, db: DB):
+        access = team(context, db).set_access(user_id, body.model_dump())
+        return {"user_id": user_id, "access": access}
 
     @app.delete(prefix + "/team/invites/{invite_id}", status_code=204, response_class=Response)
     def revoke_invite(invite_id: str, context: Tenant, db: DB):
