@@ -16,6 +16,7 @@ from marketingiq.application.campaigns import (
     product_proof_points,
 )
 from marketingiq.application.decision_makers import targeting_block_reason
+from marketingiq.application.employee_lessons import reviewer_rules
 from marketingiq.application.errors import ConflictError, NotFoundError
 from marketingiq.application.languages import (
     AUTO,
@@ -143,6 +144,7 @@ class GroundedAICampaignService:
             product_capabilities=tuple(product_capabilities(product)),
             variant=variant,
             proof_points=tuple(product_proof_points(product)),
+            reviewer_rules=reviewer_rules(self.session, self.tenant.organization_id),
         )
         attempt = CampaignAIGenerationAttempt(
             organization_id=self.tenant.organization_id,

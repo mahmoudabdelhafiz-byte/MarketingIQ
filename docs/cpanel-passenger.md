@@ -136,6 +136,7 @@ application root differs:
 */15 * * * * cd /home/<cpanel-user>/<application-root> && . /home/<cpanel-user>/virtualenv/<application-root>/3.12/bin/activate && eval "$(python -m marketingiq.jobs.print_htaccess_env)" && python -m marketingiq.jobs.run_follow_ups >> /home/<cpanel-user>/logs/miq-follow-ups.log 2>&1
 */10 * * * * cd /home/<cpanel-user>/<application-root> && . /home/<cpanel-user>/virtualenv/<application-root>/3.12/bin/activate && eval "$(python -m marketingiq.jobs.print_htaccess_env)" && python -m marketingiq.jobs.run_mailbox_engagement >> /home/<cpanel-user>/logs/miq-mailbox.log 2>&1
 */5 * * * * cd /home/<cpanel-user>/<application-root> && . /home/<cpanel-user>/virtualenv/<application-root>/3.12/bin/activate && eval "$(python -m marketingiq.jobs.print_htaccess_env)" && python -m marketingiq.jobs.run_campaign_agent >> /home/<cpanel-user>/logs/miq-agent.log 2>&1
+*/20 * * * * cd /home/<cpanel-user>/<application-root> && . /home/<cpanel-user>/virtualenv/<application-root>/3.12/bin/activate && eval "$(python -m marketingiq.jobs.print_htaccess_env)" && python -m marketingiq.jobs.run_marketing_employee >> /home/<cpanel-user>/logs/miq-employee.log 2>&1
 ```
 
 Each deploy adds the campaign agent, reply detection (mailbox) and follow-up jobs if they are

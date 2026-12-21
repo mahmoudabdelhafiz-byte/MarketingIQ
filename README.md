@@ -15,6 +15,15 @@ campaign drafting, human review and approval, SMTP sending with one-click unsubs
 tracking, a sales pipeline and conversion learning — behind an authenticated, tenant-scoped API.
 A dependency-free web interface for operators is served at `/` by the same application.
 
+## Marketing employee
+
+**Marketing employee** is a named AI colleague who works a daily shift on top of the campaign agent:
+on its working days, after its shift hour, it starts one run for the next product in its rotation
+(research and one draft per company; every email waits for your approval), writes a short report
+and learns style rules from your rejection notes, which new drafts follow. You can chat with it
+("Contact 5 companies for CardIQ", "Remember: keep emails short") and show it in Unifyri Office
+with an office key. See [Marketing employee](docs/marketing-employee.md).
+
 ## Automatic company discovery
 
 **Automation** in the web interface finds new companies matching a product's ICP through Hunter

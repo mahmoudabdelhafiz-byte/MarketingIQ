@@ -93,6 +93,15 @@
 
   Object.assign(FRIENDLY_ERRORS, {
     PLAYBOOK_NOT_FOUND: "No playbook matches this product yet (playbooks exist for CardIQ, TechSelectAI, Unifyri, AttendanceIQ, ManpowerIQ, CCTVIQ, Yardsyncs, PortSyncs and Terminal Intelligence).",
+    EMPLOYEE_NAME_REQUIRED: "Give your marketing employee a name.",
+    EMPLOYEE_TIMEZONE_UNKNOWN: "That time zone isn't recognised. Use a name like Asia/Riyadh or Africa/Cairo.",
+    EMPLOYEE_WORK_DAYS_INVALID: "Pick at least one working day.",
+    EMPLOYEE_SHIFT_HOUR_INVALID: "The shift hour must be between 0 and 23.",
+    EMPLOYEE_DAILY_TARGET_OUT_OF_RANGE: "Companies per day must be between 1 and 20.",
+    EMPLOYEE_CREDIT_BUDGET_OUT_OF_RANGE: "Paid credits per day must be between 0 and 300.",
+    EMPLOYEE_PRODUCT_UNKNOWN: "One of the chosen products no longer exists. Refresh the page and try again.",
+    EMPLOYEE_LESSON_EMPTY: "Write the rule first.",
+    EMPLOYEE_MESSAGE_EMPTY: "Write a message first.",
     AGENT_PRODUCT_REQUIRED: "Pick the product, or name it in the instruction (for example \"for CardIQ\").",
     AGENT_COMPANIES_NOT_FOUND: "Those companies are no longer in your list. Refresh the page and try again.",
     AGENT_COUNT_OUT_OF_RANGE: "Ask for between 1 and 50 companies per run.",
@@ -701,7 +710,7 @@
 
   // Page key -> access section (application/access.py). Pages not listed are always open.
   const PAGE_SECTION = {
-    agent: "agent", replies: "replies", whatsapp: "whatsapp", meetings: "meetings",
+    agent: "agent", employee: "agent", replies: "replies", whatsapp: "whatsapp", meetings: "meetings",
     "follow-ups": "follow-ups", opportunities: "opportunities", "global-tenders": "opportunities",
     companies: "companies", automation: "automation", products: "products", signatures: "signatures",
     suppressions: "suppressions", reports: "reports", insights: "reports", costs: "reports", mailbox: "mailboxes",
@@ -761,6 +770,7 @@
           { class: "nav" },
           group("Today"),
           link("#/dashboard", "Overview", "dashboard"),
+          link("#/employee", "Marketing employee", "employee"),
           link("#/agent", "Campaign agent", "agent"),
           link("#/replies", "Replies", "replies"),
           link("#/whatsapp", "WhatsApp", "whatsapp"),
@@ -819,6 +829,7 @@
     [/^#\/companies$/, "companies", () => viewCompanies()],
     [/^#\/companies\/([^/]+)(?:\/([a-z]+))?$/, "companies", (m) => viewCompany(m[1], m[2] || "overview")],
     [/^#\/automation$/, "automation", () => viewAutomation()],
+    [/^#\/employee$/, "employee", () => viewEmployee()],
     [/^#\/agent$/, "agent", () => viewAgent()],
     [/^#\/agent\/([^/]+)$/, "agent", (m) => viewAgentRun(m[1])],
     [/^#\/insights$/, "insights", () => viewInsights()],
@@ -5402,6 +5413,189 @@
       });
     });
     return box;
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Marketing employee: a named AI colleague working a daily shift on top of the campaign agent.
+
+  const EMPLOYEE_STATES = {
+    working: ["Working", "info"],
+    waiting_for_you: ["Waiting for you", "warn"],
+    idle: ["At work", "good"],
+    off: ["Off work", ""],
+  };
+  const WEEKDAYS = [[7, "Sun"], [1, "Mon"], [2, "Tue"], [3, "Wed"], [4, "Thu"], [5, "Fri"], [6, "Sat"]];
+
+  async function viewEmployee() {
+    const [data, productList] = await Promise.all([get("/employee"), products(true)]);
+    const active = productList.filter((p) => p.status === "ACTIVE");
+    if (!data.employee) return employeeHire(active);
+    const e = data.employee;
+    const st = data.status;
+    const [stateLabel, stateTone] = EMPLOYEE_STATES[st.state] || [st.state, ""];
+
+    // --- status and what waits for you
+    const shiftBtn = h("button", { class: "btn" }, "Start today's shift now");
+    shiftBtn.onclick = () => run(shiftBtn, async () => {
+      const r = await post("/employee/shift?force=true", {});
+      if (r.result.status === "skipped") throw new Error(EMPLOYEE_SKIPS[r.result.reason] || r.result.reason);
+      render();
+    }, "Shift started");
+    const n = st.needs_you;
+    const waiting = [
+      n.drafts ? h("a", { href: st.run_id ? `#/agent/${st.run_id}` : "#/agent" }, `${n.drafts} draft${n.drafts === 1 ? "" : "s"} to approve`) : null,
+      n.replies ? h("a", { href: "#/replies" }, `${n.replies} repl${n.replies === 1 ? "y" : "ies"} to answer`) : null,
+      n.follow_ups ? h("a", { href: "#/follow-ups" }, `${n.follow_ups} follow-up${n.follow_ups === 1 ? "" : "s"} to approve`) : null,
+    ].filter(Boolean);
+
+    // --- chat
+    const log = h("div", { class: "emp-chat-log" });
+    const drawMessages = (messages) => {
+      clear(log);
+      if (!messages.length) log.append(h("p", { class: "muted small" }, `Ask ${e.name} how things are going, say "Contact 5 companies for <product>", or "Remember: <rule>".`));
+      for (const m of messages) log.append(h("div", { class: `emp-msg ${m.role === "user" ? "me" : "them"}` }, h("span", { class: "who" }, m.role === "user" ? (m.asker || "You") : e.name), h("p", null, m.text)));
+      log.scrollTop = log.scrollHeight;
+    };
+    drawMessages(data.messages);
+    const box = h("textarea", { rows: 2, maxlength: 2000, placeholder: `Message ${e.name}…` });
+    const sendBtn = h("button", { class: "btn primary" }, "Send");
+    sendBtn.onclick = () => run(sendBtn, async () => {
+      if (!box.value.trim()) throw new Error("Write a message first.");
+      const answer = await post("/employee/chat", { message: box.value.trim() });
+      box.value = "";
+      const fresh = await get("/employee");
+      drawMessages(fresh.messages);
+      const started = answer.actions.find((a) => a.type === "campaign_started");
+      if (started) toast("Research started. Drafts will wait for your approval in the campaign agent.");
+      if (answer.actions.some((x) => x.type === "lesson_added")) render();
+    });
+    box.onkeydown = (ev) => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); sendBtn.click(); } };
+
+    // --- lessons
+    const lessonInput = input({ maxlength: 300, placeholder: "For example: keep emails under 120 words" });
+    const addLesson = h("button", { class: "btn" }, "Add rule");
+    addLesson.onclick = () => run(addLesson, async () => {
+      if (!lessonInput.value.trim()) throw new Error("Write the rule first.");
+      await post("/employee/lessons", { text: lessonInput.value.trim() });
+      render();
+    }, "Rule added");
+    const lessons = e.lessons.length
+      ? h("ol", { class: "emp-lessons" }, e.lessons.map((l, i) => {
+          const remove = h("button", { class: "btn small" }, "Remove");
+          remove.onclick = () => run(remove, async () => { await api("DELETE", orgPath(`/employee/lessons/${i}`)); render(); });
+          return h("li", null, h("span", null, l.text), h("span", { class: "muted small" }, ` · ${LESSON_SOURCES[l.source] || l.source}`), " ", remove);
+        }))
+      : h("p", { class: "muted small" }, "No rules yet. When you reject a draft with a note, the note becomes a rule here.");
+
+    // --- reports
+    const reports = data.reports.length
+      ? data.reports.map((r, i) => h("div", { class: "emp-report" },
+          h("h3", null, i === 0 ? `Latest report · ${r.date}` : r.date),
+          h("ul", null, r.summary.map((line) => h("li", null, line))),
+          h("p", { class: "small" }, h("strong", null, "Plan: "), r.plan.join(" ")),
+          r.agent_run_id ? h("a", { href: `#/agent/${r.agent_run_id}`, class: "small" }, "Open this shift's run") : null))
+      : [h("p", { class: "muted small" }, "The first report appears after the first shift.")];
+
+    return h("div", null,
+      pageHead(`${e.name} · ${e.title}`, "Works a daily shift: researches companies and drafts emails for your approval, writes a report, and learns from your review notes. Nothing is sent without your approval.", [shiftBtn]),
+      h("div", { class: "card emp-status" },
+        h("div", { class: "row" }, h("span", { class: `badge ${stateTone}` }, stateLabel), h("strong", null, st.activity.split(" · waiting for you")[0])),
+        waiting.length ? h("p", null, "Waiting for you: ", ...waiting.flatMap((a, i) => (i ? [" · ", a] : [a]))) : h("p", { class: "muted small" }, "Nothing is waiting for you."),
+      ),
+      h("div", { class: "grid cols-2" },
+        h("div", { class: "card" }, h("h2", null, `Chat with ${e.name}`), log, box, h("div", { class: "row" }, sendBtn)),
+        h("div", { class: "card" }, h("h2", null, "Reports"), ...reports),
+      ),
+      h("div", { class: "card" }, h("h2", null, "What I've learned from your reviews"), h("p", { class: "muted small" }, "New drafts follow these as style rules. They never add facts to an email."), lessons, h("div", { class: "row" }, lessonInput, addLesson)),
+      employeeSettings(e, active),
+      employeeOffice(e),
+    );
+  }
+
+  const EMPLOYEE_SKIPS = {
+    OFF: "Your marketing employee is switched off. Turn it on in the settings below.",
+    ALREADY_DONE_TODAY: "Today's shift has already started. Open the latest report to see it.",
+    NO_PRODUCTS: "Choose at least one active product in the settings below.",
+  };
+  const LESSON_SOURCES = { review: "from a review note", chat: "told in chat", manual: "added here" };
+
+  function employeeHire(active) {
+    const name = input({ maxlength: 80, value: "Nadia" });
+    const picks = active.map((p) => [p.id, h("input", { type: "checkbox", checked: true })]);
+    const hire = h("button", { class: "btn primary" }, "Hire");
+    hire.onclick = () => run(hire, async () => {
+      await put("/employee", { name: name.value.trim(), product_ids: picks.filter(([, b]) => b.checked).map(([id]) => id) });
+      render();
+    }, "Hired");
+    return h("div", null,
+      pageHead("Marketing employee", "A named AI colleague who works a daily shift for you: each working morning it researches companies for your products and drafts one email each, writes a short report, and learns from your review notes. Every email waits for your approval."),
+      h("div", { class: "card" },
+        field("Name", name, "Shown in ReachFits and, if you connect it, on its office door in Unifyri Office."),
+        h("div", { class: "field" }, h("span", null, "Products it works on (one per day, in turn)"),
+          active.length ? h("div", { class: "row wrap" }, picks.map(([id, box]) => h("label", { class: "check" }, box, " ", active.find((p) => p.id === id).name))) : h("p", { class: "muted small" }, "Add an active product first.")),
+        h("p", { class: "muted small" }, "It starts with 5 companies a day, free sources only (no paid credits), Sunday to Thursday at 08:00 Riyadh time. You can change all of this after hiring."),
+        h("div", { class: "row" }, hire),
+      ),
+    );
+  }
+
+  function employeeSettings(e, active) {
+    const name = input({ maxlength: 80, value: e.name });
+    const title = input({ maxlength: 120, value: e.title });
+    const enabled = h("input", { type: "checkbox", checked: e.enabled });
+    const target = input({ type: "number", min: 1, max: 20, value: e.daily_target });
+    const credits = input({ type: "number", min: 0, max: 300, value: e.daily_credit_budget });
+    const countries = input({ maxlength: 40, value: e.countries.join(", "), placeholder: "SA, AE, EG (empty = the playbook's countries)" });
+    const hour = input({ type: "number", min: 0, max: 23, value: e.shift_hour });
+    const zone = input({ maxlength: 64, value: e.timezone });
+    const days = WEEKDAYS.map(([d, label]) => [d, h("input", { type: "checkbox", checked: e.work_days.includes(d) }), label]);
+    const picks = active.map((p) => [p.id, h("input", { type: "checkbox", checked: e.product_ids.includes(p.id) }), p.name]);
+    const save = h("button", { class: "btn primary" }, "Save");
+    save.onclick = () => run(save, async () => {
+      await put("/employee", {
+        name: name.value.trim(), title: title.value.trim(), enabled: enabled.checked,
+        daily_target: Number(target.value), daily_credit_budget: Number(credits.value),
+        countries: countries.value.split(/[ ,]+/).filter(Boolean), shift_hour: Number(hour.value),
+        timezone: zone.value.trim(), work_days: days.filter(([, b]) => b.checked).map(([d]) => d),
+        product_ids: picks.filter(([, b]) => b.checked).map(([id]) => id),
+      });
+      render();
+    }, "Saved");
+    return h("div", { class: "card" },
+      h("h2", null, "Settings"),
+      h("label", { class: "check" }, enabled, " At work (turn off to pause the daily shift)"),
+      h("div", { class: "row" }, field("Name", name), field("Title", title)),
+      h("div", { class: "field" }, h("span", null, "Products (one per day, in turn)"), h("div", { class: "row wrap" }, picks.map(([, box, label]) => h("label", { class: "check" }, box, " ", label)))),
+      h("div", { class: "row" },
+        field("Companies per day", target),
+        field("Paid credits per day", credits, "0 = free sources only."),
+        field("Countries", countries)),
+      h("div", { class: "field" }, h("span", null, "Working days"), h("div", { class: "row wrap" }, days.map(([, box, label]) => h("label", { class: "check" }, box, " ", label)))),
+      h("div", { class: "row" }, field("Shift starts at (hour)", hour), field("Time zone", zone)),
+      h("p", { class: "muted small" }, "The daily shift needs the employee cron line (python -m marketingiq.jobs.run_marketing_employee) next to the campaign agent's. Changes make you the person whose permissions and limits its runs use."),
+      h("div", { class: "row" }, save),
+    );
+  }
+
+  function employeeOffice(e) {
+    const out = h("div");
+    const issue = h("button", { class: "btn" }, e.office_connected ? "Make a new key" : "Make a key");
+    issue.onclick = () => run(issue, async () => {
+      if (e.office_connected && !confirm("A new key stops the old one working. Continue?")) return;
+      const { key } = await post("/employee/office-key", {});
+      clear(out).append(
+        h("p", { class: "small" }, "Copy this key now; it is shown only once."),
+        h("pre", { class: "emp-key" }, key),
+        h("p", { class: "small" }, "ReachFits address: ", h("code", null, location.origin)),
+      );
+    });
+    return h("div", { class: "card" },
+      h("h2", null, "Unifyri Office"),
+      h("p", { class: "muted small" }, `Give ${e.name} an office in Unifyri Office: its door shows what it's doing and what waits for you, and anyone can knock to chat. In Unifyri Office, an admin adds an AI colleague with this ReachFits address and key.`),
+      h("p", { class: "small" }, e.office_connected ? "A key has been made. Make a new one if it was lost." : "Not connected yet."),
+      h("div", { class: "row" }, issue),
+      out,
+    );
   }
 
   async function viewAgent() {

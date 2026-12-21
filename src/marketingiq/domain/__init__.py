@@ -8,6 +8,11 @@ from marketingiq.domain.accounts import (  # noqa: F401
     OrganizationMailbox,
 )
 from marketingiq.domain.agent import AgentRun, ScheduledSend  # noqa: F401,E402
+from marketingiq.domain.employee import (  # noqa: F401
+    EmployeeMessage,
+    EmployeeReport,
+    MarketingEmployee,
+)
 from marketingiq.domain.media import ProductMedia  # noqa: F401
 from marketingiq.domain.meetings import (  # noqa: F401
     BookingSettings,
