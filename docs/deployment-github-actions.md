@@ -40,6 +40,12 @@ Each deploy then:
 4. runs `alembic upgrade head` and verifies the schema
 5. restarts Passenger (`tmp/restart.txt`) and waits for `/health/ready`
 
+Cron: the **cron** input defaults to `keep`, which leaves the server's cron jobs exactly as they
+are and only reports which ReachFits jobs are scheduled. Choose `install` to add any missing
+background jobs (campaign agent, mailbox replies, follow-ups, worldwide tenders) and remove
+retired ones. Jobs that use AI, such as the marketing employee's shift, are never added
+automatically; add them in cPanel Cron Jobs when you want them.
+
 ## Failure handling
 
 - **Failure before the restart:** the previous code (or, on bootstrap, the snapshot) is restored
