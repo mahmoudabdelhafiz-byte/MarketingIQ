@@ -170,8 +170,17 @@ fi
 # Background jobs: the campaign agent (every 5 min), reply detection (every 10 min) and
 # follow-ups (every 15 min), and worldwide tenders (daily, free sources, no AI). The AI
 # opportunity radar runs only when someone presses Run now. Each is added once; existing cron lines are left as they are.
+# Background jobs are only added or removed when the deploy is started with cron=install;
+# by default (keep) the server's cron jobs stay exactly as they are (on-demand hosting).
 cron_note=""
-if command -v crontab >/dev/null 2>&1; then
+if [ "${CRON_MODE:-keep}" != "install" ]; then
+  if command -v crontab >/dev/null 2>&1; then
+    installed=$(crontab -l 2>/dev/null | grep -v '^[[:space:]]*#' | grep -o "marketingiq.jobs.run_[a-z_]*" | sed 's/marketingiq.jobs.//' | sort -u | tr '\n' ' ')
+    cron_note="Cron left unchanged; jobs scheduled: ${installed:-none}"
+  else
+    cron_note="Cron left unchanged (crontab not available)"
+  fi
+elif command -v crontab >/dev/null 2>&1; then
   mkdir -p "$HOME/logs"
   job_line() {
     printf '%s cd %s && . %s && eval "$(python -m marketingiq.jobs.print_htaccess_env)" && python -m marketingiq.jobs.%s >> %s/logs/%s.log 2>&1' \

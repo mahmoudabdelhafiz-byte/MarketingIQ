@@ -18,6 +18,11 @@ on:
       ref:
         description: "Branch to deploy"
         default: main
+      cron:
+        description: "keep = leave the server's cron jobs as they are; install = add missing background jobs"
+        type: choice
+        options: [keep, install]
+        default: keep
   push:
     # Changes to the pipeline itself run the read-only check before they are merged.
     branches: ["ops/**"]
@@ -36,6 +41,7 @@ jobs:
     env:
       MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'test' }}
       DEPLOY_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || 'main' }}
+      CRON_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.cron || 'keep' }}
       SSH_HOST: ${{ secrets.SSH_HOST }}
       SSH_USER: ${{ secrets.SSH_USER }}
       SSH_PORT: ${{ secrets.SSH_PORT }}
@@ -81,7 +87,7 @@ jobs:
           bootstrap=false
           [ "$MODE" = "bootstrap-deploy" ] && bootstrap=true
           cat scripts/deploy/common.sh scripts/deploy/remote_deploy.sh \
-            | ssh server "APP_ROOT='${APP_ROOT}' APP_VENV='${APP_VENV}' DEPLOY_REF='${DEPLOY_REF}' BOOTSTRAP='${bootstrap}' bash -s"
+            | ssh server "APP_ROOT='${APP_ROOT}' APP_VENV='${APP_VENV}' DEPLOY_REF='${DEPLOY_REF}' BOOTSTRAP='${bootstrap}' CRON_MODE='${CRON_MODE}' bash -s"
 
       - name: Server check after deploy
         if: env.MODE == 'deploy' || env.MODE == 'bootstrap-deploy'
