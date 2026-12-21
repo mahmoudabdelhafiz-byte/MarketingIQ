@@ -119,6 +119,8 @@ def request_fingerprint(request: CampaignAIRequest) -> str:
         "variant": request.variant,
         "proof_points": list(request.proof_points),
     }
+    if request.reviewer_rules:  # only when there are some, so older fingerprints stay stable
+        safe["reviewer_rules"] = list(request.reviewer_rules)
     return hashlib.sha256(
         json.dumps(safe, ensure_ascii=False, sort_keys=True).encode("utf-8")
     ).hexdigest()
@@ -156,5 +158,6 @@ def _prompt(request: CampaignAIRequest) -> str:
             {"key": f"proof:{index}", "text": text}
             for index, text in enumerate(request.proof_points, start=1)
         ],
+        "reviewer_rules": list(request.reviewer_rules),
     }
     return json.dumps(instructions, ensure_ascii=False, separators=(",", ":"))

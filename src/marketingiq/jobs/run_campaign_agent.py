@@ -40,13 +40,13 @@ from marketingiq.infrastructure.outbound import SMTPEmailSender
 from marketingiq.infrastructure.providers import HunterProvider, PublicWebProvider
 
 
-def main() -> None:
-    seconds = int(os.environ.get("AGENT_CRON_SECONDS", "240"))
+def build_dependencies() -> AgentDependencies:
+    """Production wiring for the campaign agent (shared with the marketing employee job)."""
     base_url = os.environ.get("MARKETINGIQ_PUBLIC_URL", "").strip()
     secret = os.environ.get("AUTH_SECRET", "")
     links = UnsubscribeLinks(secret, base_url) if base_url and secret else None
     senders = OutboundSenderRegistry([SMTPEmailSender()], resolver=make_resolver())
-    deps = AgentDependencies(
+    return AgentDependencies(
         provider_registry=ProviderRegistry(
             [PublicWebProvider(), HunterProvider(), ReoonVerifier(), ZeroBounceVerifier()],
             resolver=make_data_resolver(),
@@ -57,6 +57,13 @@ def main() -> None:
         sender_registry=senders,
         unsubscribe_links=links,
     )
+
+
+def main() -> None:
+    seconds = int(os.environ.get("AGENT_CRON_SECONDS", "240"))
+    secret = os.environ.get("AUTH_SECRET", "")
+    deps = build_dependencies()
+    senders, links = deps.sender_registry, deps.unsubscribe_links
     engine = create_database_engine()
     result = {"units": 0, "sent": 0, "failed": 0}
     with mysql_job_lock(engine, "campaign-agent") as acquired:

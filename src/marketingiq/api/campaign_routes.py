@@ -14,6 +14,7 @@ from marketingiq.api.contact_import_routes import register_contact_import_routes
 from marketingiq.api.cost_routes import register_cost_routes
 from marketingiq.api.decision_maker_routes import register_decision_maker_routes
 from marketingiq.api.discovery_routes import register_discovery_routes
+from marketingiq.api.employee_routes import register_employee_routes
 from marketingiq.api.learning_routes import register_learning_routes
 from marketingiq.api.media_routes import register_media_routes
 from marketingiq.api.meeting_routes import register_meeting_routes
@@ -183,6 +184,7 @@ def register_campaign_routes(
         lambda: app.state.provider_registry,
     )
     register_agent_routes(app, prefix, tenant_dependency, session_dependency)
+    register_employee_routes(app, prefix, tenant_dependency, session_dependency)
     register_signature_routes(app, prefix, tenant_dependency, session_dependency)
     register_meeting_routes(app, prefix, tenant_dependency, session_dependency)
     register_media_routes(app, prefix, tenant_dependency, session_dependency)
